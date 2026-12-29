@@ -1,19 +1,16 @@
-# Dungeon Recap 0.1.5
+# Dungeon Recap 1.0.0
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-0.1.5-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-1.0.0-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
 results screen: everyone's numbers, drops and accolades.**
 
 </div>
-
-> [!NOTE]
-> This is an early version, still being tested.
 
 ## Screenshots
 
@@ -80,7 +77,7 @@ some isn't faster than a full clear.
 |---|---|
 | [mod-forever-journal](https://github.com/EvilTactician/wow-mod-forever-journal) | **Required**, the server module and its Journal addon: the boss lists, and which bosses are dead. |
 | [mod-retail-ah](https://github.com/EvilTactician/wow-mod-retail-ah) with [mod-ah-bot-plus](https://github.com/EvilTactician/wow-mod-ah-bot-plus) | Optional. Loot and consumables are counted at what the auction house bot pays for them, after the auction house's cut, or a vendor where that's more. It needs the bot's `AuctionHouseBot.Seller.StablePrices`. Without it everything is counted at its vendor price. |
-| [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) 3.3.4 | Optional. Role icons like the ones on its party frames, and the minimap button hides in farm mode. |
+| [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) 3.3.4 or later | Optional. Role icons like the ones on its party frames, and the minimap button hides in farm mode. |
 
 There's no server module of its own.
 
