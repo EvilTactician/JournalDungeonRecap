@@ -1,10 +1,10 @@
-# Dungeon Recap 1.0.1
+# Dungeon Recap 1.0.2
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-1.0.1-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-1.0.2-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -38,6 +38,9 @@ on the minimap's edge shows how many bosses are down. Click either for the panel
   wear on your gear, repaired or not.
 - **Drops**, rare and better, and who got them.
 - **Experience and reputation**.
+
+Outside a run, click the minimap button for your earlier runs, or right-click it for the latest results and the
+options. It can be set to show only during a run, or not at all.
 
 ### Wings
 

@@ -37,7 +37,9 @@ function R.CreateOptions()
 	addCheck("autoPanel", "Open the panel when a run starts", "Instead of the notice.")
 	addCheck("autoResults", "Open the results when you leave a finished dungeon",
 		"Five player dungeons only, with the final boss dead. /recap results opens them any time.")
-	addCheck("minimap", "Show the minimap button during a run", "Left-click it for the panel, right-click it for more, drag it to move it.",
+	addCheck("minimap", "Show the minimap button", "Left-click it for the panel, right-click it for more, drag it to move it.",
+		R.UpdateMinimapButton)
+	addCheck("minimapIdle", "Show it outside dungeons and raids too", "Left-click it there for your earlier runs. Only with the minimap button on.",
 		R.UpdateMinimapButton)
 
 	local slider = CreateFrame("Slider", "JournalDungeonRecapOptionScale", panel, "OptionsSliderTemplate")

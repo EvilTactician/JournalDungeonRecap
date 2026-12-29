@@ -72,7 +72,7 @@ function Notices.Entered(run)
 		R.ShowPanel()
 	elseif R.db.notice then
 		local _, total = R.CountBosses(run)
-		show(run.name, R.title .. " is tracking this run." .. (total > 0 and (" " .. R.Plural(total, "boss", "bosses") .. ".") or ""),
+		show(R.Name(run), R.title .. " is tracking this run." .. (total > 0 and (" " .. R.Plural(total, "boss", "bosses") .. ".") or ""),
 			"Open panel", R.ShowPanel, 10)
 	end
 end
@@ -113,7 +113,7 @@ function Notices.WatchLoot(run)
 			return
 		end
 		run.announced = true
-		local title = run.name .. " cleared in " .. R.Clock(run.completedAt)
+		local title = R.Name(run) .. " cleared in " .. R.Clock(run.completedAt)
 		if run.raid then
 			show(title, "Saved to your earlier runs when you leave.", "Open panel", R.ShowPanel, 15)
 		else

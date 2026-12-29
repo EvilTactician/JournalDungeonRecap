@@ -188,7 +188,7 @@ end
 
 local function summary(run)
 	local dead, total = R.CountBosses(run)
-	local lines = { string.format("%s: %s %s in %s, %d of %d bosses, %s, %s.", R.title, run.name,
+	local lines = { string.format("%s: %s %s in %s, %d of %d bosses, %s, %s.", R.title, R.Name(run),
 		R.IsCleared(run) and "cleared" or "ended", R.Clock(R.RunTime(run)), dead, total, R.Plural(run.wipes, "wipe", "wipes"),
 		R.Plural(run.deaths, "death", "deaths")) }
 	local parts = {}
@@ -276,7 +276,7 @@ local function create()
 		local width = max(4, #list) * (COLUMN + GAP) - GAP
 		self:SetWidth(width + 2 * PAD)
 
-		self.title:SetText(run.name .. (R.IsCleared(run) and " cleared" or ""))
+		self.title:SetText(R.Name(run) .. (R.IsCleared(run) and " cleared" or ""))
 		local levels = run.level and ("level " .. run.level .. (run.level2 and run.level2 > run.level and (" to " .. run.level2) or "")) or ""
 		self.sub:SetText((run.difficulty and run.difficulty ~= "" and (run.difficulty .. ", ") or "") .. levels
 			.. (run.unfinished and ", unfinished" or "") .. (run.date and (", " .. run.date) or "")
@@ -398,6 +398,13 @@ function R.ShowResults(run)
 	window:Refresh()
 	window:Show()
 	window:Raise()
+end
+
+function R.HasResults()
+	for _, run in ipairs(R.db.history) do
+		if not run.raid then return true end
+	end
+	return false
 end
 
 -- The run you're in, or the latest finished one with results.

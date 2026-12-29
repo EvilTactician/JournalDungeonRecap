@@ -2,7 +2,7 @@
 ## Title: Dungeon Recap
 ## Notes: Tracks your dungeon and raid runs: time, bosses left, wipes, drops and what the run cost and earned you. A dungeon ends with a results screen: a column per player with their stats, drops and accolades. /recap opens the panel.
 ## Author: EvilTactician
-## Version: 1.0.1
+## Version: 1.0.2
 ## Dependencies: Journal
 ## OptionalDeps: DragonUI
 ## SavedVariables: JournalDungeonRecapDB

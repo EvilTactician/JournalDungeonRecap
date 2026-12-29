@@ -307,6 +307,7 @@ local function loadBosses(run, resumed, tries)
 			J.LoadBosses(inst, function (list)
 				if R.run ~= run or not list then return end
 				run.instance, run.variant, run.version = id, variantId, R.Version(inst, variant)
+				run.short = R.ShortName(run.name, inst)
 				buildBosses(run, inst, variant, list)
 				askKills(run, resumed and R.Elapsed(run) or nil, function (status)
 					-- A boss this run killed that's alive again: this is a new copy of the dungeon.
@@ -589,7 +590,7 @@ local function endRun()
 	-- Not started again until you've been outside.
 	if inside then R.char.ended = run.key end
 	if run.raid then
-		R.Print(run.name .. " saved to your earlier runs.")
+		R.Print(R.Name(run) .. " saved to your earlier runs.")
 	else
 		R.ShowResults(run)
 	end
@@ -686,7 +687,7 @@ local function whereAmI()
 end
 
 -- The instance's difficulty can arrive a moment after the loading screen.
-R.On("PLAYER_ENTERING_WORLD", function () J.Debounce("recapwhere", 1, whereAmI) end)
+R.On("PLAYER_ENTERING_WORLD", function () J.Debounce("recapwhere", 1, function () whereAmI() R.UpdateMinimapButton() end) end)
 -- Alive again outside, after a corpse run that ended at the spirit healer.
 local function revived()
 	if R.run and R.run.since and not inside and not isGhost() then whereAmI() end

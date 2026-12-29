@@ -100,6 +100,12 @@ function PlaySound() end function GetLocale() return "enUS" end function MouseIs
 function InterfaceOptions_AddCategory() end function InterfaceOptionsFrame_OpenToCategory() end
 function GetBindingAction() return "X" end function GetAddOnMetadata() return "test" end
 function GetAddOnInfo() end
+local menuShown
+function EasyMenu(items)
+	menuShown = {}
+	for _, item in ipairs(items) do menuShown[#menuShown + 1] = item.text end
+	menuShown = table.concat(menuShown, ", ")
+end
 ModelViewLib = { Bind = function () end }
 local SPELLS = { [118] = "Polymorph", [6770] = "Sap" }
 function GetSpellInfo(id) return SPELLS[id] end
@@ -766,10 +772,14 @@ is(boss("Kel'Thuzad").killedAt ~= nil, true, "the level 60 one by name")
 server.killed = 2 ^ 14
 leave()
 is(row("Naxxramas (40)"), true, "in the list")
+is(R.VersionText(R.run), "40-man", "in the panel")
+is(R.VersionText({ version = "10 Heroic" }), "10-man Heroic", "a heroic raid")
 inRaid = 0
 server.killed, server.variant = 0, 1
-enter("Mana-Tombs", "party", 5)
+enter("Auchindoun: Mana-Tombs", "party", 5)
 is(R.run.version, "Heroic", "heroic")
+is(R.FullName(R.run), "Mana-Tombs (Heroic)", "without the place it's in")
+is(R.ShortName("Ahn'kahet: The Old Kingdom", { name = "Ahn'kahet: The Old Kingdom" }), nil, "one name")
 is(R.run.bosses[3].name .. "," .. R.run.bosses[4].name, "Yor,Nexus-Prince Shaffar", "the extra boss in its place")
 is(boss("Nexus-Prince Shaffar").final, true, "still the final one")
 is(boss("Yor").final, nil, "not the extra one")
@@ -786,6 +796,30 @@ is(R.run.version, nil, "nothing to say about normal")
 R.EndRun() leave()
 server.variant = nil
 inRaid = 2
+
+-----------------------------------------
+print("the minimap button without a run")
+if R.run then R.EndRun() end
+leave()
+local button = JournalDungeonRecapMinimapButton
+is(button.shown, true, "there outside a run")
+is(button.count.text, "", "without a count")
+button.scripts.OnEnter(button)
+is(tip[1], "Dungeon Recap", "its tooltip")
+if JournalDungeonRecapHistory.shown then JournalDungeonRecapHistory:Hide() end
+button.scripts.OnClick(button, "LeftButton")
+is(JournalDungeonRecapHistory.shown, true, "earlier runs at a click")
+button.scripts.OnClick(button, "RightButton")
+is(menuShown, "Dungeon Recap, Latest results, Earlier runs, Options", "its menu")
+R.db.minimapIdle = false R.UpdateMinimapButton()
+is(button.shown, false, "only during a run, if set so")
+enter("Zul'Farrak", "party", 1)
+is(button.shown, true, "back in a run")
+button.scripts.OnClick(button, "RightButton")
+is(menuShown, "Dungeon Recap, End run for everyone, Earlier runs, Options", "the menu in a run, leading a raid")
+R.EndRun() leave()
+is(button.shown, false, "and gone after it")
+R.db.minimapIdle = true R.UpdateMinimapButton()
 
 -----------------------------------------
 print("windows, menu and example")
