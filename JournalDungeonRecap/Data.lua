@@ -1,0 +1,73 @@
+-- What the boss list alone doesn't tell: a dungeon's final boss, fights with several creatures,
+-- and which spells count as crowd control.
+
+local R = JournalDungeonRecap
+
+-- The encounters that finish a dungeon or raid (AzerothCore's instance_encounters, the rows with a
+-- lastEncounterDungeon), by creature. An instance with none of these ends with the last on its list.
+local FINAL = { 639, 18373, 18344, 18473, 18708, 29311, 29120, 4829, 9018, 9019, 9568, 10363, 18096, 17881, 26533, 17942,
+	17798, 17882, 35451, 11492, 11486, 11501, 26632, 7800, 29306, 17537, 17536, 17377, 16808, 24664, 12258, 12236, 12201,
+	11520, 7358, 4421, 4543, 6487, 3975, 3977, 1853, 4275, 10813, 10440, 5709, 20912, 17977, 19220, 26723, 27656, 1716,
+	31134, 2748, 28923, 27978, 23954, 26861, 3654, 7267, 22917, 11583, 17968, 21212, 34564, 19044, 17257, 15690, 11502,
+	15990, 10184, 15727, 15339, 25315, 19622, 28859, 28860, 32871, 23863, 14834, 36502, 36658, 36954 }
+
+-- One dungeon from end to end, though the Dungeon Finder splits it into wings: Blackrock Depths and
+-- Maraudon, by map.
+R.WHOLE = { [230] = true, [349] = true }
+
+-- One encounter, several creatures: any of them starts the fight, and no single death ends it, so
+-- the server is asked.
+local GROUPS = {
+	{ 9034, 9035, 9036, 9037, 9038, 9039, 9040 },                   -- The Seven
+	{ 10813, 10812 },                                               -- Balnazzar: Grand Crusader Dathrohan
+	{ 17537, 17307, 17536 },                                        -- Vazruden and Nazan
+	{ 34928, 35119 },                                               -- Argent Champion
+	{ 34657, 34701, 34702, 34703, 34705, 35569, 35570, 35571, 35572, 35617, 36082, 36083, 36086, 36087, 36088, 36089, 36090, 36091 }, -- Grand Champions
+	{ 12435, 12557 },                                               -- Razorgore: Grethok the Controller
+	{ 11583, 10162 },                                               -- Nefarian: Lord Victor Nefarius
+	{ 14509, 11347, 11348 },                                        -- Thekal and his zealots
+	{ 15082, 15083, 15084, 15085 },                                 -- Edge of Madness
+	{ 15341, 15391, 15392, 15389, 15390, 15386, 15388, 15385 },     -- Rajaxx and his officers
+	{ 15544, 15511, 15543 },                                        -- Silithid Royalty
+	{ 15275, 15276 },                                               -- Twin Emperors
+	{ 15727, 15589 },                                               -- C'Thun and the Eye
+	{ 16063, 16064, 16065, 30549, 351037, 351038, 351039, 351040 }, -- The Four Horsemen
+	{ 15928, 15929, 15930 }, { 351000, 351001, 351002 },            -- Thaddius
+	{ 16152, 16151 },                                               -- Attumen and Midnight
+	{ 16812, 17521, 17533, 17534, 17535, 17543, 17546, 17547, 18168 }, -- Opera
+	{ 18831, 18832, 18834, 18835, 18836 },                          -- High King Maulgar
+	{ 17257, 17256 },                                               -- Magtheridon and his channelers
+	{ 19622, 20060, 20062, 20063, 20064 },                          -- Kael'thas and his advisors
+	{ 23420, 23418, 23419 },                                        -- Reliquary of Souls
+	{ 23426, 22949, 22950, 22951, 22952 },                          -- The Illidari Council
+	{ 24892, 24850 },                                               -- Kalecgos
+	{ 25165, 25166 },                                               -- Eredar Twins
+	{ 25840, 25741 },                                               -- M'uru
+	{ 25315, 25588 },                                               -- Kil'jaeden
+	{ 32857, 32867, 32927 },                                        -- The Iron Council
+	{ 33432, 33350, 33651, 33670 },                                 -- Mimiron
+	{ 33288, 33134 },                                               -- Yogg-Saron
+	{ 34797, 34796, 34799, 35144 },                                 -- Northrend Beasts
+	{ 34441, 34444, 34445, 34447, 34448, 34449, 34450, 34451, 34453, 34454, 34455, 34456, 34458, 34459, 34460, 34461, 34463,
+		34465, 34466, 34467, 34468, 34469, 34470, 34471, 34472, 34473, 34474, 34475 }, -- Faction Champions
+	{ 34496, 34497 },                                               -- Twin Val'kyr
+	{ 37970, 37972, 37973 },                                        -- Blood Prince Council
+}
+
+-- Spells that take an enemy out of the fight, any rank: matched by name.
+local CONTROL = { 118, 28272, 28271, 61305, 61721, 6770, 2094, 1776, 3355, 60210, 19386, 19503, 5782, 5484, 6358, 710, 1098,
+	9484, 8122, 605, 2637, 339, 33786, 20066, 10326, 51514, 49203, 5246, 1513 }
+
+R.finals = {}
+for _, entry in ipairs(FINAL) do R.finals[entry] = true end
+
+R.groupOf = {}
+for _, group in ipairs(GROUPS) do
+	for _, entry in ipairs(group) do R.groupOf[entry] = group end
+end
+
+R.control = {}
+for _, spell in ipairs(CONTROL) do
+	local name = GetSpellInfo(spell)
+	if name then R.control[name] = true end
+end

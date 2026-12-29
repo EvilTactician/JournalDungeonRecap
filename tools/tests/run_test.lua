@@ -1,0 +1,792 @@
+-- Plays runs through the addon with the real Journal client and a faked game and server.
+--
+--     lua5.1 tools/tests/run_test.lua <wow-mod-forever-journal>/addon/Journal <FrameXML GlobalStrings.lua>
+
+local JOURNAL, STRINGS = arg[1], arg[2]
+local ADDON = "JournalDungeonRecap/"
+
+-----------------------------------------
+-- the game
+
+math.randomseed(1)
+max, min, floor, format = math.max, math.min, math.floor, string.format
+tinsert = table.insert
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+bit = { band = function (a, b)
+	local out, place = 0, 1
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then out = out + place end
+		a, b, place = math.floor(a / 2), math.floor(b / 2), place * 2
+	end
+	return out
+end }
+dofile(STRINGS)
+
+local clock, epoch = 1000, 1800000000
+function GetTime() return clock end
+function time() return epoch + math.floor(clock) end
+date = os.date
+
+local frames = {}
+local methods = {}
+local function newFrame(kind, name, parent)
+	local f = setmetatable({ kind = kind, events = {}, scripts = {}, shown = true, w = 100, h = 20, regions = {} }, { __index = function (_, key)
+		return methods[key] or (type(key) == "string" and key:match("^%u") and function () end) or nil
+	end })
+	f.parent = parent
+	if name then _G[name] = f end
+	frames[#frames + 1] = f
+	return f
+end
+function methods:GetObjectType() return self.kind end
+function methods:RegisterEvent(e) self.events[e] = true end
+function methods:UnregisterEvent(e) self.events[e] = nil end
+function methods:UnregisterAllEvents() self.events = {} end
+function methods:SetScript(n, fn) self.scripts[n] = fn end
+function methods:GetScript(n) return self.scripts[n] end
+function methods:HookScript(n, fn) self.scripts[n] = self.scripts[n] or fn end
+function methods:Show() local was = self.shown self.shown = true if not was and self.scripts.OnShow then self.scripts.OnShow(self) end end
+function methods:Hide() self.shown = false end
+function methods:IsShown() return self.shown end
+function methods:IsVisible() return self.shown end
+function methods:CreateTexture() return newFrame("Texture") end
+function methods:CreateFontString() local f = newFrame("FontString") f.text = "" return f end
+function methods:SetText(t) assert(t ~= nil and type(t) ~= "table" and type(t) ~= "boolean", "SetText " .. tostring(t)) self.text = tostring(t) end
+function methods:GetText() return self.text end
+function methods:SetTextColor(r, g, b) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "colour") end
+function methods:GetFontString() self.fs = self.fs or newFrame("FontString") return self.fs end
+function methods:GetStringWidth() return 50 end
+function methods:SetWidth(w) assert(type(w) == "number") self.w = w end
+function methods:SetHeight(h) assert(type(h) == "number") self.h = h end
+function methods:SetSize(w, h) self.w, self.h = w, h end
+function methods:GetWidth() return self.w end
+function methods:GetHeight() return self.h end
+function methods:GetEffectiveScale() return 1 end
+function methods:GetFrameLevel() return 1 end
+function methods:GetCenter() return 500, 500 end
+function methods:GetRegions() end
+function methods:GetVerticalScroll() return 0 end
+function methods:SetPoint(...) self.point = { ... } end
+function methods:GetPoint() return "CENTER", UIParent, "CENTER", 0, 0 end
+function methods:GetChecked() return true end
+function methods:SetTexture(...) self.texture = { ... } end
+function CreateFrame(kind, name, parent, template)
+	local f = newFrame(kind, name, parent)
+	if name and template then
+		for _, part in ipairs({ "Text", "Low", "High", "ScrollBar" }) do _G[name .. part] = newFrame("FontString") end
+	end
+	return f
+end
+function CreateFont(name) return newFrame("Font", name) end
+function methods:GetFont() return "font", 10, "" end
+GameFontHighlightSmall = newFrame("Font")
+UIParent, WorldFrame, Minimap, MinimapCluster = newFrame("Frame"), newFrame("Frame"), newFrame("Frame"), newFrame("Frame")
+GameTooltip = newFrame("GameTooltip")
+local tip = {}
+function GameTooltip:SetOwner() tip = {} end
+function GameTooltip:AddLine(t) assert(t) tip[#tip + 1] = t end
+function GameTooltip:AddDoubleLine(a, b) assert(a and b) tip[#tip + 1] = a .. " = " .. b end
+function GameTooltip:IsOwned() return false end
+UISpecialFrames, SlashCmdList = {}, {}
+DEFAULT_CHAT_FRAME = { AddMessage = function (_, m) print("   chat: " .. m) end }
+ITEM_QUALITY_COLORS = {}
+for i, hex in pairs({ [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80", "e6cc80" }) do
+	ITEM_QUALITY_COLORS[i] = { r = 1, g = 1, b = 1, hex = "|cff" .. hex }
+end
+RAID_CLASS_COLORS, LOCALIZED_CLASS_NAMES_MALE = {}, {}
+CLASS_ICON_TCOORDS = { ROGUE = { 0, 1, 0, 1 }, WARRIOR = { 0, 1, 0, 1 } }
+NUM_BAG_SLOTS, UNKNOWN = 4, "Unknown"
+function PlaySound() end function GetLocale() return "enUS" end function MouseIsOver() return false end
+function InterfaceOptions_AddCategory() end function InterfaceOptionsFrame_OpenToCategory() end
+function GetBindingAction() return "X" end function GetAddOnMetadata() return "test" end
+function GetAddOnInfo() end
+ModelViewLib = { Bind = function () end }
+local SPELLS = { [118] = "Polymorph", [6770] = "Sap" }
+function GetSpellInfo(id) return SPELLS[id] end
+
+-- the group
+local units, inRaid = {}, 0
+local ghost, fighting = false, false
+function UnitGUID(u) return u and units[u] and units[u].guid end
+function UnitName(u) return units[u] and units[u].name end
+function UnitClass(u) if units[u] then return units[u].class, units[u].class end end
+function UnitLevel() return 46 end
+function UnitGroupRolesAssigned(u) local r = units[u] and units[u].role return r == "TANK", r == "HEALER", r == "DAMAGER" end
+function UnitIsDeadOrGhost(u) return u == "player" and ghost end
+function UnitIsFeignDeath() return false end
+function UnitAffectingCombat() return fighting end
+function InCombatLockdown() return fighting end
+local leader = "Vex"
+function UnitIsPartyLeader(u) return (units[u] and units[u].name or u) == leader end
+function GetNumPartyMembers() return units.party1 and 4 or 0 end
+function GetNumRaidMembers() return inRaid end
+units.player = { guid = "0x01", name = "Vex", class = "ROGUE" }
+units.party1 = { guid = "0x02", name = "Tank", class = "WARRIOR", role = "TANK" }
+units.party2 = { guid = "0x03", name = "Heals", class = "SHAMAN", role = "HEALER" }
+units.party3 = { guid = "0x04", name = "Mage", class = "MAGE", role = "DAMAGER" }
+units.party4 = { guid = "0x05", name = "Hunt", class = "HUNTER", role = "DAMAGER" }
+units.partypet4 = { guid = "0xF140000001000009", name = "Cat", class = "WARRIOR" }
+
+local xp, xpMax = 100, 1000
+function UnitXP() return xp end function UnitXPMax() return xpMax end
+
+-- items: name, quality, vendor price, spell
+-- (fifth: how many stack)
+local ITEMS = { [100] = { "Blade", 3, 5000, nil, 1 }, [102] = { "Robe", 2, 40, nil, 1 }, [103] = { "Dust", 1, 0 }, [101] = { "Rag", 1, 7 }, [200] = { "Superior Healing Potion", 1, 50, "Healing Potion" },
+	[201] = { "Major Healing Potion", 1, 90, "Healing Potion" }, [202] = { "Conjured Bread", 1, 0, "Food" } }
+local bags = { [200] = 5, [201] = 2, [202] = 10 }
+local function id(x) return tonumber(x) or tonumber(tostring(x):match("item:(%d+)")) end
+function GetItemInfo(x)
+	local i = ITEMS[id(x)]
+	if i then return i[1], "|cff0070dd|Hitem:" .. id(x) .. ":0:0:0:0:0:0:0:0|h[" .. i[1] .. "]|h|r", i[2], 1, 1, "", "", i[5] or 20, "", "tex", i[3] end
+end
+local function link(x) return (select(2, GetItemInfo(x))) end
+function GetItemSpell(x) local i = ITEMS[id(x)] return i and i[4] end
+function GetItemCount(x) return bags[x] or 0 end
+function GetContainerNumSlots(b) return b == 0 and 16 or 0 end
+local looks = 0
+function GetContainerItemID(_, s) looks = looks + 1 return ({ 200, 201, 202, bags[100] and 100, bags[102] and 102 })[s] end
+-- the tooltip: only the binding line matters
+local bound = {}
+JournalDungeonRecapTooltipTextLeft2 = newFrame("FontString")
+function methods:SetBagItem(b, s) local i = GetContainerItemID(b, s) JournalDungeonRecapTooltipTextLeft2.text = bound[i] and ITEM_SOULBOUND or "Head" end
+function methods:NumLines() return 2 end
+local helmet = "helmet"
+function GetInventoryItemLink(_, slot) return slot == 1 and helmet or nil end
+local repair = 0
+function methods:SetInventoryItem(_, slot) looks = looks + 1 return true, false, slot == 1 and repair or 0 end
+
+-- where
+local place = { "Orgrimmar", "none", 1, "", 0 }
+function GetInstanceInfo() return unpack(place) end
+function IsInInstance() return place[2] ~= "none", place[2] end
+function RequestRaidInfo() end
+
+-----------------------------------------
+-- the server
+
+local server = { sent = 0, log = {}, killed = 0, instances = "", bosses = {}, here = nil, saved = 1, auction = true }
+local queue = {}
+local function whisper(prefix, message) queue[#queue + 1] = { prefix, message } end
+function SendAddonMessage(prefix, message)
+	server.sent = server.sent + 1
+	server.log[#server.log + 1] = message
+	local f = {}
+	for part in (message .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+	local cmd, req = f[1], f[2]
+	if prefix == "RAH" then
+		if not server.auction then return whisper(prefix, message) end
+		whisper("RAH", "KR:" .. req .. ":5:14")
+		local rows = {}
+		for item in f[3]:gmatch("%d+") do
+			rows[#rows + 1] = item .. ",0,0," .. ((item == "200" and "1000,0,50,0,0,8,1200,950") or (item == "103" and "500,0,0,0,0,8,600,475")
+				or (item == "102" and "300,0,40,0,0,8,400,285") or "0,0,90,0,0,0,0,0")
+		end
+		whisper("RAH", "KD:" .. req .. ":" .. table.concat(rows, ";"))
+		whisper("RAH", "KE:" .. req)
+		return
+	end
+	if prefix == "JDRECAP" then return end
+	if cmd == "HELLO" then whisper(prefix, "HELLO:" .. req .. ":2:1:stamp:18")
+	elseif cmd == "H" then whisper(prefix, server.here and ("H:" .. req .. ":" .. server.here .. ":0") or ("ERR:" .. req .. ":none"))
+	elseif cmd == "D" then
+		whisper(prefix, "DR:" .. req)
+		whisper(prefix, "DD:" .. req .. ":" .. server.instances)
+		whisper(prefix, "DE:" .. req)
+	elseif cmd == "B" then
+		whisper(prefix, "BR:" .. req)
+		whisper(prefix, "BD:" .. req .. ":" .. server.bosses[f[3]])
+		whisper(prefix, "BE:" .. req)
+	elseif cmd == "S" then
+		whisper(prefix, "SR:" .. req .. ":" .. f[3] .. ":18")
+		whisper(prefix, "SD:" .. req .. ":V,0,0,0," .. server.saved .. ",0," .. server.killed)
+		whisper(prefix, "SE:" .. req)
+	end
+end
+local said = {}
+local function lastSent() return server.log[#server.log] end
+function SendChatMessage(m, c) said[#said + 1] = c .. " " .. m end
+
+server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,Normal"
+	.. ";I,2,189,0,0,30,45,38,18,Scarlet Monastery,Tirisfal;W,2,0,18,30,40,Graveyard,34;W,2,1,165,33,43,Library,37;V,2,0,0,0,5,0,0,Normal"
+	.. ";I,3,409,1,0,60,60,60,48,Molten Core,Blackrock;V,3,0,0,0,40,0,0,40 Player"
+	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
+server.bosses["1"] = "0,0,7795,0,1,Velratha;1,0,7273,0,1,Gahz'rilla;2,0,7267,0,1,Chief Ukorz Sandscalp;3,0,7271,0,1,Zum'rah;100,255,10080,1,1,Sandarr"
+server.bosses["2"] = "0,0,3983,0,1,Vishas;1,0,4543,0,1,Bloodmage Thalnos;2,1,3974,0,1,Loksey;3,1,6487,0,1,Arcanist Doan"
+server.bosses["3"] = "0,0,12118,0,1,Lucifron;1,0,11502,0,1,Ragnaros"
+server.bosses["4"] = "0,0,9018,0,1,High Interrogator Gerstahn;1,1,9035,0,1,The Seven;2,1,9019,0,1,Emperor Dagran Thaurissan"
+
+-----------------------------------------
+
+local function fire(event, ...)
+	for i = 1, #frames do
+		local f = frames[i]
+		if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+	end
+end
+local function run(seconds)
+	local until_ = clock + seconds
+	while clock < until_ do
+		clock = clock + 0.25
+		local now = queue
+		queue = {}
+		for _, m in ipairs(now) do fire("CHAT_MSG_ADDON", m[1], m[2], "WHISPER", UnitName("player")) end
+		for i = 1, #frames do
+			local f = frames[i]
+			if f.shown and f.scripts.OnUpdate then f.scripts.OnUpdate(f, 0.25) end
+		end
+	end
+end
+local checks = 0
+local function is(got, want, what)
+	checks = checks + 1
+	if got ~= want then error(("%s: got %s, wanted %s"):format(what, tostring(got), tostring(want)), 2) end
+end
+
+for _, file in ipairs({ "Core.lua", "Widgets.lua", "Data.lua" }) do assert(loadfile(JOURNAL .. "/" .. file))() end
+for line in io.lines(ADDON .. "JournalDungeonRecap.toc") do
+	if line:match("%.lua") then assert(loadfile(ADDON .. line:gsub("%s+$", "")))() end
+end
+local R = JournalDungeonRecap
+fire("ADDON_LOADED", "Journal")
+fire("ADDON_LOADED", "JournalDungeonRecap")
+fire("PLAYER_LOGIN")
+fire("PLAYER_ENTERING_WORLD")
+run(6)
+
+local function npc(entry, n) return ("0xF130%06X%06X"):format(entry, n or 1) end
+local function log(event, from, fromName, to, toName, ...) fire("COMBAT_LOG_EVENT_UNFILTERED", 0, event, from, fromName, 0, to, toName, 0, ...) end
+local function enter(name, kind, here) place = { name, kind or "party", 1, "", 5 } server.here = here fire("PLAYER_ENTERING_WORLD") run(3) end
+local function leave() place = { "Tanaris", "none", 1, "", 0 } server.here = nil fire("PLAYER_ENTERING_WORLD") run(4) end
+local function boss(name) for _, b in ipairs(R.run.bosses) do if b.name == name then return b end end end
+local function startFight() fighting = true fire("PLAYER_REGEN_DISABLED") end
+local function stopFight() fighting = false fire("PLAYER_REGEN_ENABLED") run(8) end
+local latest = function () return R.db.history[1] end
+
+-----------------------------------------
+print("a dungeon from start to finish")
+is(R.run, nil, "no run outside")
+enter("Zul'Farrak", "party", 1)
+is(R.run.name, "Zul'Farrak", "run started")
+is(R.run.difficulty, "Normal", "difficulty without a name from the game")
+is(#R.run.bosses, 5, "bosses and rare")
+is(boss("Chief Ukorz Sandscalp").final, true, "final by the list, not the last bit")
+is(boss("Zum'rah").final, nil, "last bit is not final here")
+is(select(2, R.CountBosses(R.run)), 4, "rare not counted")
+is(JournalDungeonRecapNotice.shown, true, "notice")
+local asked = server.sent
+R.ShowPanel()
+run(300)
+is(server.sent, asked, "nothing is asked while nothing happens")
+
+-- numbers
+startFight()
+log("SWING_DAMAGE", "0x02", "Tank", npc(5645), "Troll", 100, 0)
+log("SPELL_DAMAGE", "0x01", "Vex", npc(5645), "Troll", 1, "Eviscerate", 1, 900, 300)
+log("SWING_DAMAGE", units.partypet4.guid, "Cat", npc(5645), "Troll", 50, -1)
+log("SPELL_SUMMON", "0x03", "Heals", "0xF130000A00000077", "Totem", 1, "Searing Totem", 1)
+log("SPELL_DAMAGE", "0xF130000A00000077", "Totem", npc(5645), "Troll", 1, "Attack", 1, 25, 0)
+log("SWING_DAMAGE", npc(5645), "Troll", "0x02", "Tank", 400, 0)
+log("SWING_DAMAGE", npc(5645), "Troll", "0x04", "Mage", 70, 0)
+log("SPELL_HEAL", "0x03", "Heals", "0x02", "Tank", 1, "Wave", 1, 500, 200)
+log("SPELL_INTERRUPT", "0x01", "Vex", npc(5645), "Troll", 1, "Kick", 1, 2, "Bolt", 1)
+log("SPELL_AURA_APPLIED", "0x04", "Mage", npc(5645), "Troll", 118, "Polymorph", 1, "DEBUFF")
+log("SPELL_AURA_APPLIED", "0x04", "Mage", npc(5645), "Troll", 1, "Chilled", 1, "DEBUFF")
+log("SPELL_CAST_SUCCESS", "0x02", "Tank", "0x02", "Tank", 441, "Healing Potion", 1)
+log("SWING_DAMAGE", "0x01", "Vex", "0x04", "Mage", 999, 0) -- mind control: not damage done
+local vex, tank = R.run.players["0x01"], R.run.players["0x02"]
+is(vex.damage, 600, "overkill left out")
+is(vex.biggestSpell, "Eviscerate", "biggest hit")
+is(R.run.players["0x05"].damage, 50, "pet's damage")
+is(R.run.players["0x03"].damage, 25, "totem's damage")
+is(R.run.players["0x03"].healing, 300, "overhealing left out")
+is(tank.taken, 400, "damage taken")
+is(tank.pulls, 1, "the tank pulled")
+is(vex.pulls, 0, "one pull per fight")
+is(tank.potions, 1, "potion")
+is(vex.interrupts, 1, "interrupt")
+is(R.run.players["0x04"].control, 1, "crowd control only")
+stopFight()
+
+-- a consumable: two kinds share the spell's name; only the one used counts
+bags[201] = 1
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 17534, "Healing Potion", 1)
+fire("BAG_UPDATE", 0)
+run(4)
+is(R.run.used[201], 1, "major potion used")
+is(R.run.used[200], nil, "superior potion not used")
+is(R.Costs(R.run).consumables, 90, "no offer: vendor price")
+bags[200] = 4
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 4042, "Healing Potion", 1)
+run(4)
+is(R.Costs(R.run).consumables, 90 + 950, "what the bot pays after the cut")
+asked = server.sent
+bags[200] = 3
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 4042, "Healing Potion", 1)
+run(4)
+is(server.sent, asked, "a known price isn't asked again")
+is(R.Costs(R.run).consumables, 90 + 1900, "two of them")
+bags[200] = 1 -- traded away, not used
+fire("BAG_UPDATE", 0)
+run(3)
+is(R.run.used[200], 2, "trading isn't using")
+
+-- in a fight: nothing is looked through, and what you had is still counted
+startFight()
+looks = 0
+fire("BAG_UPDATE", 0) fire("UPDATE_INVENTORY_DURABILITY") run(5)
+bags[201] = 0
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 17534, "Healing Potion", 1)
+fire("BAG_UPDATE", 0) run(5)
+is(looks, 0, "no scan in combat")
+is(R.run.used[201], 2, "used in the fight")
+stopFight()
+is(looks > 0, true, "scanned after it")
+
+-- money, experience, repairs
+fire("CHAT_MSG_MONEY", LOOT_MONEY_SPLIT:format("1 Gold, 2 Silver, 3 Copper"))
+fire("CHAT_MSG_MONEY", YOU_LOOT_MONEY:format("5 Copper"))
+is(R.run.coin, 10208, "coin")
+xp = 900 fire("PLAYER_XP_UPDATE", "player")
+xp, xpMax = 50, 1200 fire("PLAYER_XP_UPDATE", "player")
+is(R.run.xp, 950, "experience over a level")
+repair = 300 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+repair = 0 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+repair = 40 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+is(R.run.repairs, 340, "repaired on the way")
+helmet = "worn helmet" repair = 700 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+is(R.run.repairs, 340, "another item's old wear isn't this run's")
+repair = 750 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+helmet = "helmet" repair = 40 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+is(R.run.repairs, 390, "its new wear is")
+fire("CHAT_MSG_COMBAT_FACTION_CHANGE", FACTION_STANDING_INCREASED:format("Gadgetzan", 25))
+is(R.run.reputation.Gadgetzan, 25, "reputation")
+
+-- drops
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(101)))
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF_MULTIPLE:format(link(101), 3))
+is(R.Costs(R.run).loot, 28, "loot a vendor buys")
+is(#R.run.drops, 0, "common items aren't drops")
+fire("CHAT_MSG_LOOT", ("%s won: %s |cff818181(Need - %d)|r"):format("Mage", link(100), 77))
+fire("CHAT_MSG_LOOT", LOOT_ITEM:format("Mage", link(100)))
+is(#R.run.drops, 1, "won, then received: once")
+is(R.run.drops[1].name, "Mage", "whose")
+fire("CHAT_MSG_LOOT", ("%s won: %s |cff818181(Disenchant - %d)|r"):format("Mage", link(100), 77))
+is(#R.run.drops, 1, "disenchanted: not a drop")
+fire("CHAT_MSG_LOOT", LOOT_ROLL_ROLLED_DE:format(50, link(100), "Hunt"))
+fire("CHAT_MSG_LOOT", LOOT_ROLL_WON:format("Hunt", link(100)))
+is(#R.run.drops, 1, "disenchanted, with detailed roll messages")
+fire("CHAT_MSG_LOOT", LOOT_ROLL_YOU_WON:format(link(100)))
+is(R.run.drops[2].name, "Vex", "yours")
+is(R.Costs(R.run).loot, 5028, "yours counts")
+bags[100] = 1
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 5028, "still in your bags")
+bound[100] = true
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 28, "put on: soulbound counts nothing")
+bags[100], bound[100] = nil, nil
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(103)))
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(102)))
+bags[102] = 1
+asked = server.sent
+fire("BAG_UPDATE", 0) run(12)
+is(server.sent, asked + 1, "new kinds are asked about together")
+is(R.Costs(R.run).loot, 28 + 475 + 285, "the bot's prices")
+is(R.TopLoot(R.run)[1][1], 103, "the most valuable first")
+-- a vendor's window: DragonUI sells the moment it opens
+fire("MERCHANT_SHOW") bags[102] = nil fire("BAG_UPDATE", 0) run(3) fire("MERCHANT_CLOSED") fire("MERCHANT_CLOSED") run(2)
+is(R.Costs(R.run).loot, 28 + 475 + 40, "sold: what the vendor paid")
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 28 + 475 + 40, "and it stays so")
+fire("CHAT_MSG_LOOT", LOOT_ITEM:format("Hunt", link(100)))
+
+-- a wipe, then the kill
+startFight()
+log("SWING_DAMAGE", npc(7273), "Gahz'rilla", "0x02", "Tank", 900, 0)
+is(R.IsFighting(boss("Gahz'rilla")), true, "attempt")
+log("UNIT_DIED", "0x0", nil, "0x02", "Tank")
+log("UNIT_DIED", "0x0", nil, "0x04", "Mage")
+stopFight()
+is(boss("Gahz'rilla").wipes, 1, "wipe")
+is(R.run.wipes, 1, "wipes")
+is(R.run.deaths, 2, "deaths")
+is(R.run.fallen[1][3], "Gahz'rilla", "what killed the tank")
+startFight()
+log("SWING_DAMAGE", npc(7273, 2), "Gahz'rilla", "0x02", "Tank", 900, 0)
+stopFight()
+is(boss("Gahz'rilla").wipes, 1, "a pull nobody died in isn't a wipe")
+startFight()
+log("SWING_DAMAGE", npc(7273, 3), "Gahz'rilla", "0x02", "Tank", 900, 0)
+log("UNIT_DIED", "0x0", nil, npc(7273, 3), "Gahz'rilla")
+server.killed = 2
+is(boss("Gahz'rilla").killedAt ~= nil, true, "killed")
+stopFight()
+is(R.run.completedAt, nil, "not over yet")
+
+-- a corpse run keeps the clock going; walking out pauses it
+ghost = true
+local before = R.Elapsed(R.run)
+place = { "Tanaris", "none" } fire("PLAYER_ENTERING_WORLD") run(60)
+is(R.Elapsed(R.run) >= before + 59, true, "corpse run counts")
+ghost = false
+enter("Zul'Farrak", "party", 1)
+is(boss("Gahz'rilla").wipes, 1, "same run after the corpse run")
+leave()
+before = R.Elapsed(R.run)
+run(600)
+is(R.Elapsed(R.run), before, "paused outside")
+is(#R.db.history, 0, "not over")
+enter("Zul'Farrak", "party", 1)
+is(boss("Gahz'rilla").killedAt > 0, true, "carried on")
+
+-- /reload: a fresh Lua state sees what was saved; here only the pause and the resume
+fire("PLAYER_LOGOUT")
+is(R.char.current.since, nil, "saved paused")
+R.run = nil
+fire("PLAYER_ENTERING_WORLD") run(3)
+is(boss("Gahz'rilla").wipes, 1, "still there after a reload")
+
+-- the end, with a roll still open
+startFight()
+GetLootRollItemLink = function () return link(100) end
+log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
+server.killed = 6
+is(R.run.completedAt, nil, "bosses left: the clock runs on")
+is(R.FinalDead(R.run), true, "final boss down")
+JournalDungeonRecapNotice:Hide()
+stopFight() run(30)
+is(JournalDungeonRecapNotice.shown, false, "no notice while bosses are left")
+leave()
+is(JournalDungeonRecapResults.shown, true, "results on leaving")
+is(R.run ~= nil, true, "but it can still go on")
+is(#R.db.history, 0, "not in the history yet")
+is(R.Record(R.run), "first", "a time already")
+enter("Zul'Farrak", "party", 1)
+JournalDungeonRecapResults:Hide()
+is(R.IsCleared(R.run), false, "carried on")
+log("UNIT_DIED", "0x0", nil, npc(7795), "Velratha")
+fire("START_LOOT_ROLL", 8, 60000)
+log("UNIT_DIED", "0x0", nil, npc(7271), "Zum'rah")
+server.killed = 15
+local at = R.run.completedAt
+is(at ~= nil, true, "every boss dead stops it")
+run(12)
+is(JournalDungeonRecapNotice.shown, false, "waits for the roll")
+fire("CHAT_MSG_LOOT", LOOT_ROLL_YOU_WON:format(link(100)))
+run(10)
+is(JournalDungeonRecapNotice.shown, true, "cleared notice")
+is(R.RunTime(R.run), at, "the clock has stopped")
+is(R.CountBosses(R.run), 4, "all of them")
+leave()
+is(R.run, nil, "over on leaving")
+is(#R.db.history, 1, "in the history")
+is(latest().completedAt, at, "cleared")
+is(JournalDungeonRecapResults.shown, true, "results opened")
+is(latest().record, "first", "first clear")
+is(R.Record(latest()), "first", "still the first afterwards")
+run(16)
+is(latest().costs ~= nil and latest().loot == nil, true, "settled")
+local list, party = R.Party(latest())
+for _, p in pairs(latest().players) do is(p.loot or p.awards or p.work, nil, "nothing extra is saved") end
+is(#list, 5, "five players")
+is(list[1].name .. list[2].name, "TankHeals", "tank and healer first")
+for _, p in ipairs(list) do assert(#p.awards >= 1 and #p.awards <= 3, p.name .. " awards " .. #p.awards) end
+print("   " .. (function () local out = {} for _, p in ipairs(list) do for _, a in ipairs(p.awards) do out[#out + 1] = p.name .. ": " .. a[1] end end return table.concat(out, ", ") end)())
+JournalDungeonRecapResults.post.scripts.OnClick()
+is(#said, 2, "two lines to the party")
+print("   " .. said[1]) print("   " .. said[2])
+
+-----------------------------------------
+print("the same dungeon again, faster, with a new copy")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+is(#R.run.kills, 0, "new run")
+startFight()
+log("UNIT_DIED", "0x0", nil, npc(7795), "Velratha")
+server.killed = 1
+stopFight()
+is(R.AgainstBest(R.run) < 0, true, "ahead of the best")
+leave()
+server.killed = 0 -- reset
+enter("Zul'Farrak", "party", 1)
+is(#R.run.kills, 0, "a new copy is a new run")
+is(#R.db.history, 2, "the old one is kept")
+is(latest().unfinished, true, "as unfinished")
+run(20)
+log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
+server.killed = 4
+run(12) leave() run(1900)
+is(latest().completedAt ~= nil, true, "over once you don't come back")
+is(latest().record, "first", "one boss isn't compared with four")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
+server.killed = 4
+leave() run(1900)
+is(latest().record, "best", "but with one boss")
+is(latest().best ~= nil, true, "the time to beat")
+
+-----------------------------------------
+print("reset, expiry, ending by hand")
+server.killed = 0
+enter("Zul'Farrak", "party", 1) run(200)
+fighting = true repair = 90 fire("UPDATE_INVENTORY_DURABILITY") run(1) fighting = false repair = 90
+local worn = R.run
+leave()
+is(worn.repairs, 50, "wear of the last fight, when you leave straight after")
+fire("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:format("Zul'Farrak"))
+is(R.run, nil, "reset ends it")
+is(#R.db.history, 5, "kept: over three minutes")
+enter("Zul'Farrak", "party", 1) leave()
+JournalDungeonRecapResults:Hide()
+run(1900)
+is(R.run, nil, "over after half an hour outside")
+is(#R.db.history, 5, "too short to keep")
+is(JournalDungeonRecapResults.shown, false, "no results for an unfinished run")
+enter("Zul'Farrak", "party", 1)
+R.EndRun()
+is(JournalDungeonRecapResults.shown, true, "ended by hand: results")
+fire("PLAYER_ENTERING_WORLD") run(3)
+is(R.run, nil, "doesn't start again inside")
+leave()
+enter("Zul'Farrak", "party", 1)
+is(R.run ~= nil, true, "starts again next time")
+leave()
+
+-----------------------------------------
+print("wings")
+enter("Scarlet Monastery", "party", 2)
+is(select(2, R.CountBosses(R.run)), 4, "all wings before a fight")
+log("SWING_DAMAGE", "0x02", "Tank", npc(3974), "Loksey", 5, 0)
+is(select(2, R.CountBosses(R.run)), 2, "only the Library")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+is(R.run.completedAt ~= nil, true, "the Library is done")
+log("SWING_DAMAGE", "0x02", "Tank", npc(3983), "Vishas", 5, 0)
+is(R.run.completedAt, nil, "on into the Graveyard")
+is(R.FinalDead(R.run), false, "both have to be done")
+log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
+log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
+is(R.run.completedAt ~= nil, true, "both done")
+server.killed = 15
+local saved = #R.db.history
+run(12) leave()
+is(R.run, nil, "no wing left to go into: over")
+is(#R.db.history, saved + 1, "one run")
+
+-- wing by wing, going outside in between
+server.killed = 0
+JournalDungeonRecapResults:Hide()
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+local library = R.run.completedAt
+fire("PLAYER_LOGOUT") R.run = nil fire("PLAYER_ENTERING_WORLD") run(3)
+is(R.run.completedAt, library, "a reload doesn't start the clock again")
+run(12) leave()
+is(JournalDungeonRecapResults.shown, true, "results of the wing")
+is(R.run ~= nil and R.IsCleared(R.run), true, "cleared, and can go on")
+is(R.RunTime(R.run), library, "timed to the last kill")
+R.ShowHistory()
+is(#R.db.history, saved + 1, "not saved yet")
+local merged = R.run
+enter("Scarlet Monastery", "party", 2)
+is(R.run, merged, "another wing: the same run")
+run(30)
+is(R.RunTime(R.run) > library, true, "the clock runs again")
+leave()
+is(R.RunTime(R.run), library, "nothing killed there: as it was")
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
+is(R.IsCleared(R.run), false, "halfway the next")
+log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
+server.killed = 15
+run(12) leave()
+is(#R.db.history, saved + 2, "one entry")
+is(R.CountBosses(latest()), 4, "with both wings")
+
+-- a wing only, never coming back
+server.killed = 0
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+run(12) leave() run(1900)
+is(R.run, nil, "over after half an hour")
+is(latest().unfinished, nil, "cleared")
+is(select(2, R.CountBosses(latest())), 2, "one wing")
+
+-- picking wings
+server.killed = 0
+JournalDungeonRecapResults:Hide()
+enter("Scarlet Monastery", "party", 2)
+R.ToggleWing(R.run, 1)
+is(select(2, R.CountBosses(R.run)), 2, "picked")
+R.ToggleWing(R.run, 1)
+is(select(2, R.CountBosses(R.run)), 4, "and left out: all again")
+R.ToggleFullClear(R.run)
+is(R.IsFullClear(R.run), true, "full clear")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+is(R.run.completedAt, nil, "one wing isn't all")
+run(12) leave()
+is(JournalDungeonRecapResults.shown, false, "no results halfway a full clear")
+R.ToggleFullClear(R.run)
+is(R.run.tracked[1], true, "a wing fought in stays")
+is(R.run.tracked[0], nil, "the other goes")
+is(R.IsCleared(R.run), true, "and then it's cleared")
+R.EndRun()
+is(R.run, nil, "ended outside")
+is(latest().unfinished, nil, "as cleared")
+
+-----------------------------------------
+print("the leader picks the wings")
+server.killed = 0
+enter("Scarlet Monastery", "party", 2)
+local SM = "Scarlet Monastery:party:1"
+R.ToggleFullClear(R.run)
+is(lastSent(), "W:" .. SM .. ":0,1", "told the party")
+R.ToggleWing(R.run, 0)
+is(lastSent(), "W:" .. SM .. ":1", "and a wing")
+asked = server.sent
+fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Mage")
+is(server.sent, asked + 1, "someone who comes in later is told")
+is(lastSent(), "W:" .. SM .. ":1", "what counts")
+R.EndRun() leave()
+leader = "Mage"
+enter("Scarlet Monastery", "party", 2)
+local wanted = false
+for _, m in ipairs(server.log) do if m == "Q:" .. SM then wanted = true end end
+is(wanted, true, "a member asks on coming in")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Hunt")
+is(R.IsFullClear(R.run), false, "not from just anyone")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Mage")
+is(R.IsFullClear(R.run), true, "from the leader")
+asked = server.sent
+R.ToggleWing(R.run, 0)
+is(server.sent, asked, "a member's click is only theirs")
+is(R.run.tracked[0], nil, "and works")
+fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Hunt")
+is(server.sent, asked, "a member doesn't answer")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0", "PARTY", "Mage")
+is(R.run.tracked[0] and R.run.tracked[1], true, "a wing fought in stays")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":", "PARTY", "Mage")
+is(R.run.tracked[0], nil, "taken out again")
+R.EndRun() leave()
+leader = "Vex"
+
+-----------------------------------------
+print("the leader ends it for everyone")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+R.EndRun()
+is(server.log[#server.log], "E:Zul'Farrak:party:1", "told the party")
+leave()
+enter("Zul'Farrak", "party", 1)
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Zul'Farrak:party:1", "PARTY", "Mage")
+is(R.run ~= nil, true, "not from just anyone")
+leader = "Mage"
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Molten Core:raid:1", "PARTY", "Mage")
+is(R.run ~= nil, true, "not for another place")
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Zul'Farrak:party:1", "PARTY", "Mage")
+is(R.run, nil, "ended by the leader")
+leave()
+enter("Zul'Farrak", "party", 1)
+asked = server.sent
+R.EndRun()
+for i = asked + 1, #server.log do is(server.log[i]:sub(1, 2) == "E:", false, "a member ends only their own") end
+leave()
+leader = "Vex"
+
+-----------------------------------------
+print("a fight with several creatures")
+server.killed = 0
+enter("Blackrock Depths", "party", 4)
+is(R.run.wings, nil, "one dungeon, no wings")
+is(boss("Emperor Dagran Thaurissan").final, true, "one final boss")
+is(boss("High Interrogator Gerstahn").final, nil, "not the Prison's")
+log("UNIT_DIED", "0x0", nil, npc(9018), "High Interrogator Gerstahn")
+is(R.run.completedAt, nil, "the first boss doesn't clear it")
+startFight()
+log("SWING_DAMAGE", "0x02", "Tank", npc(9034), "Hate'rel", 5, 0)
+is(R.IsFighting(boss("The Seven")), true, "any of the seven")
+log("UNIT_DIED", "0x0", nil, npc(9035), "Anger'rel")
+is(boss("The Seven").killedAt, nil, "one of them isn't all")
+server.killed = 3
+stopFight()
+is(boss("The Seven").killedAt ~= nil, true, "the server says so")
+leave()
+
+-----------------------------------------
+print("a raid, joined late")
+server.killed = 1
+inRaid = 2
+units.raid1, units.raid2 = units.player, units.party1
+enter("Molten Core", "raid", 3)
+is(R.run.raid, true, "raid")
+is(boss("Lucifron").killedAt, -1, "dead before you came")
+startFight()
+log("SWING_DAMAGE", "0x02", "Tank", npc(11502), "Ragnaros", 5, 0)
+log("UNIT_DIED", "0x0", nil, "0x02", "Tank")
+stopFight()
+is(boss("Ragnaros").wipes, 1, "raid wipe")
+is(next(R.run.players), nil, "no player numbers in a raid")
+log("UNIT_DIED", "0x0", nil, npc(11502, 9), "Ragnaros")
+JournalDungeonRecapResults:Hide()
+run(12) leave()
+is(JournalDungeonRecapResults.shown, false, "no results for a raid")
+is(latest().record, nil, "a run joined late sets no record")
+
+-----------------------------------------
+print("windows, menu and example")
+enter("Scarlet Monastery", "party", 2)
+R.ShowHistory() R.ShowPanel() run(2)
+local shows = {}
+for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+is(shows["In progress"], true, "the run you're in, in the list")
+is(shows["Full clear"] and shows["Graveyard"] and shows["Library"], true, "every wing in the panel")
+leave() run(2)
+shows = {}
+for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+is(shows["Paused"], true, "and paused outside")
+for _, f in ipairs(frames) do
+	if f.shown and f.scripts.OnEnter then pcall(function () end) f.scripts.OnEnter(f) end
+end
+R.ShowResults(R.ExampleRun()) run(2)
+for _, f in ipairs(JournalDungeonRecapResults.columns) do for _, b in ipairs(f.drops) do b.scripts.OnEnter(b) end end
+local ex = R.Party(R.ExampleRun())
+for _, p in ipairs(ex) do local a = {} for _, x in ipairs(p.awards) do a[#a + 1] = x[1] end print("   " .. p.name .. ": " .. table.concat(a, ", ")) end
+for _, word in ipairs({ "", "history", "results", "end", "options", "example", "help" }) do SlashCmdList.JOURNALDUNGEONRECAP(word) end
+
+-----------------------------------------
+print("without the auction module")
+server.auction = false
+inRaid = 0
+R.db.prices = {}
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+run(3)
+bags[200] = 0
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 4042, "Healing Potion", 1)
+run(4)
+is(R.Costs(R.run).consumables, 50, "vendor price")
+leave()
+
+-----------------------------------------
+-- What the combat log costs: a second of a very busy fight is a few hundred events.
+enter("Zul'Farrak", "party", 1)
+local handler
+for _, f in ipairs(frames) do if f.events.COMBAT_LOG_EVENT_UNFILTERED then handler = f end end
+local troll = npc(5645)
+local cpu, count = os.clock(), 300000
+for i = 1, count do
+	handler.scripts.OnEvent(handler, "COMBAT_LOG_EVENT_UNFILTERED", 0, "SPELL_DAMAGE", "0x01", "Vex", 0, troll, "Troll", 0, 1, "Eviscerate", 1, 100, 0)
+end
+print(("combat log: %.2f ms per 1000 events"):format((os.clock() - cpu) * 1e6 / count))
+leave()
+
+print("ok, " .. checks .. " checks")
