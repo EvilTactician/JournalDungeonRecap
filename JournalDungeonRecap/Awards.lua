@@ -18,7 +18,7 @@ R.AWARDS = {
 	{ "Big Numbers", "Most damage done", field("damage") },
 	{ "Pocket Medic", "Most healing done", field("healing") },
 	{ "Meat Shield", "Most damage taken", field("taken") },
-	{ "Stood in the Fire", "Most damage taken, not the tank", function (player, party)
+	{ "Stood in the Fire", "Not tank: Most damage taken", function (player, party)
 		return party.tank and player ~= party.tank and player.taken or 0
 	end },
 	{ "Loot Goblin", "Most drops", function (player) return #player.loot end },

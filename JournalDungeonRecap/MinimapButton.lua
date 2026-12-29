@@ -86,7 +86,7 @@ function R.CreateMinimapButton()
 
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(24, 24)
-	icon:SetPoint("CENTER", button, "CENTER", 0, 0.5)
+	icon:SetPoint("CENTER", button, "CENTER", 0.3, 1)
 	icon:SetTexture(R.ICON)
 	local ring = button:CreateTexture(nil, "OVERLAY")
 	ring:SetSize(61, 61)
