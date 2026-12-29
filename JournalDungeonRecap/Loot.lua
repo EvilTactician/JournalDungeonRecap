@@ -165,7 +165,8 @@ local function lookInBags()
 				local spell = spellOf[item]
 				if spell == nil then
 					spell = GetItemSpell(item) or false
-					spellOf[item] = spell
+					-- Not known to the client yet: ask again at the next look.
+					if GetItemInfo(item) then spellOf[item] = spell end
 				end
 				if spell then
 					carried[item] = GetItemCount(item)

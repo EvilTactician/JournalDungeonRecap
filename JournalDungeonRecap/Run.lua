@@ -523,7 +523,8 @@ local function whereAmI()
 	end
 end
 
-R.On("PLAYER_ENTERING_WORLD", whereAmI)
+-- The instance's difficulty can arrive a moment after the loading screen.
+R.On("PLAYER_ENTERING_WORLD", function () J.Debounce("recapwhere", 1, whereAmI) end)
 -- Alive again outside, after a corpse run that ended at the spirit healer.
 local function revived()
 	if R.run and R.run.since and not inside and not isGhost() then whereAmI() end
