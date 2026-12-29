@@ -238,7 +238,8 @@ local function create()
 
 		local dead, total = R.CountBosses(run)
 		self.title:SetText(run.name)
-		self.count:SetText(total > 0 and (dead .. " of " .. total .. " bosses down") or "")
+		self.count:SetText((run.version and total > 0 and (run.version .. ", ") or run.version or "")
+			.. (total > 0 and (dead .. " of " .. total .. " bosses down") or ""))
 		self:Tick()
 		local behind = R.AgainstBest(run)
 		if run.completedAt then

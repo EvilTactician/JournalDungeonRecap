@@ -75,6 +75,20 @@ end
 -----------------------------------------
 -- formatting
 
+-- Which version of it: "Heroic", "40", "10 Heroic". nil when there's only one, or it's the normal one.
+function R.Version(inst, variant)
+	local label = variant.label or ""
+	if not inst.raid then return label == "Heroic" and label or nil end
+	if #inst.variants < 2 then return nil end
+	local size = label:match("^%d+")
+	-- mod-individual-progression plays the 40 player raids on a heroic difficulty.
+	return size and (size .. (label:find("Heroic", 1, true) and size ~= "40" and " Heroic" or "")) or nil
+end
+
+function R.FullName(run)
+	return run.name .. (run.version and (" (" .. run.version .. ")") or "")
+end
+
 function R.Clock(seconds)
 	seconds = max(0, floor(seconds or 0))
 	local h, m, s = floor(seconds / 3600), floor(seconds / 60) % 60, seconds % 60

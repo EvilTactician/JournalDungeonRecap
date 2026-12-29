@@ -122,7 +122,7 @@ local function markFinals(run)
 		if not boss.rare then
 			local wing = run.wings and boss.wing or 0
 			if R.finals[boss.entry] then known[wing] = boss end
-			if not last[wing] or boss.key > last[wing].key then last[wing] = boss end
+			last[wing] = boss
 		end
 	end
 	for wing, boss in pairs(last) do (known[wing] or boss).final = true end
@@ -251,6 +251,7 @@ local function askKills(run, at, done)
 	end, true)
 end
 
+-- In the Journal's order: a heroic mode's extra boss comes where it's fought, whatever its key.
 local function buildBosses(run, inst, variant, list)
 	local known = {}
 	for _, boss in ipairs(run.bosses) do known[boss.key] = boss end
@@ -262,10 +263,6 @@ local function buildBosses(run, inst, variant, list)
 			run.bosses[#run.bosses + 1] = boss
 		end
 	end
-	table.sort(run.bosses, function (a, b)
-		if a.rare ~= b.rare then return not a.rare end
-		return a.key < b.key
-	end)
 	run.wings = nil
 	if #inst.wings > 1 and not R.WHOLE[inst.map] then
 		run.wings = {}
@@ -309,7 +306,7 @@ local function loadBosses(run, resumed, tries)
 			if R.run ~= run or not variant then return end
 			J.LoadBosses(inst, function (list)
 				if R.run ~= run or not list then return end
-				run.instance, run.variant = id, variantId
+				run.instance, run.variant, run.version = id, variantId, R.Version(inst, variant)
 				buildBosses(run, inst, variant, list)
 				askKills(run, resumed and R.Elapsed(run) or nil, function (status)
 					-- A boss this run killed that's alive again: this is a new copy of the dungeon.
