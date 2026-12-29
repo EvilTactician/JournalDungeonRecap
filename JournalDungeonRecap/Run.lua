@@ -175,12 +175,39 @@ function R.WingFought(run, wing)
 	return false
 end
 
+-- The wings that count, for the leader's group: "0,2".
+local function wingList(run)
+	local list = {}
+	for wing in pairs(run.tracked) do list[#list + 1] = wing end
+	table.sort(list)
+	return table.concat(list, ",")
+end
+
+-- The leader picks for everyone with the addon; anyone else only for themselves.
+local function picked(run)
+	run.picked = true
+	if R.IsLeading() then R.Send("W:" .. run.key .. ":" .. wingList(run)) end
+	checkComplete(run)
+	R.BossesChanged()
+end
+
 function R.ToggleWing(run, wing)
 	if not run.tracked[wing] then
 		run.tracked[wing] = true
 	elseif not R.WingFought(run, wing) then
 		run.tracked[wing] = nil
 	end
+	picked(run)
+end
+
+-- The leader's wings, and those you've fought in yourself.
+local function setWings(run, list)
+	local wings = {}
+	for wing in pairs(run.tracked) do
+		if R.WingFought(run, wing) then wings[wing] = true end
+	end
+	for wing in list:gmatch("%d+") do wings[tonumber(wing)] = true end
+	run.tracked = wings
 	checkComplete(run)
 	R.BossesChanged()
 end
@@ -192,8 +219,7 @@ function R.ToggleFullClear(run)
 			run.tracked[boss.wing] = (not full or R.WingFought(run, boss.wing)) or nil
 		end
 	end
-	checkComplete(run)
-	R.BossesChanged()
+	picked(run)
 end
 
 function R.BossByKey(run, key)
@@ -249,6 +275,23 @@ local function buildBosses(run, inst, variant, list)
 	indexBosses(run)
 end
 
+-----------------------------------------
+-- the group's other players with the addon
+
+local PREFIX = "JDRECAP"
+
+function R.InGroup()
+	return GetNumPartyMembers() + GetNumRaidMembers() > 0
+end
+
+function R.IsLeading()
+	return R.InGroup() and UnitIsPartyLeader("player") and true or false
+end
+
+function R.Send(message)
+	SendAddonMessage(PREFIX, message, GetNumRaidMembers() > 0 and "RAID" or "PARTY")
+end
+
 local startRun
 
 -- The boss list and what's dead already. resumed: bosses that died are this run's, not an earlier one's.
@@ -279,6 +322,8 @@ local function loadBosses(run, resumed, tries)
 						end
 					end
 					run.loaded = true
+					-- What the leader picked before you came in.
+					if run.wings and R.InGroup() and not R.IsLeading() then R.Send("Q:" .. run.key) end
 					if not resumed then R.Notices.Entered(run) end
 					R.BossesChanged()
 				end)
@@ -554,26 +599,33 @@ local function endRun()
 end
 
 -- The leader ends it for everyone with the addon; anyone else only for themselves.
-local PREFIX = "JDRECAP"
-
 function R.EndRun()
 	local run = R.run
 	if not run then
 		R.Print("you're not in a run.")
 		return
 	end
-	if run.since and UnitIsPartyLeader("player") and GetNumPartyMembers() + GetNumRaidMembers() > 0 then
-		SendAddonMessage(PREFIX, "E:" .. run.key, GetNumRaidMembers() > 0 and "RAID" or "PARTY")
-	end
+	if run.since and R.IsLeading() then R.Send("E:" .. run.key) end
 	endRun()
 end
 
 R.On("CHAT_MSG_ADDON", function (prefix, message, _, sender)
 	if prefix ~= PREFIX or sender == UnitName("player") then return end
 	local run = R.run
-	if run and run.since and message == "E:" .. run.key and UnitIsPartyLeader(sender) then
+	if not run then return end
+	if message == "Q:" .. run.key then
+		if run.picked and R.IsLeading() then
+			SendAddonMessage(PREFIX, "W:" .. run.key .. ":" .. wingList(run), "WHISPER", sender)
+		end
+	elseif not UnitIsPartyLeader(sender) then
+		return
+	elseif message == "E:" .. run.key then
+		if not run.since then return end
 		R.Print(sender .. " ended the run.")
 		endRun()
+	else
+		local start = "W:" .. run.key .. ":"
+		if message:sub(1, #start) == start then setWings(run, message:sub(#start + 1)) end
 	end
 end)
 

@@ -1,10 +1,10 @@
-# Dungeon Recap 0.1.4
+# Dungeon Recap 0.1.5
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-0.1.4-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-0.1.5-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -14,6 +14,16 @@ results screen: everyone's numbers, drops and accolades.**
 
 > [!NOTE]
 > This is an early version, still being tested.
+
+## Screenshots
+
+<img alt="The results screen" src="Screenshots/Results.png" />
+<details>
+<summary>Click for more screenshots</summary>
+  <img alt="The panel in a dungeon with wings" src="Screenshots/Wings.png" /> <img alt="The panel in a raid" src="Screenshots/Raid.png" />
+  <img alt="Earlier runs" src="Screenshots/EarlierRuns.png" />
+
+</details>
 
 ## During a run
 
@@ -37,6 +47,8 @@ first boss you fight, only that boss's wing counts.
 
 - Click a wing to count it too, or to leave it out again. Fighting one of its bosses also adds it.
 - Tick **Full clear** to count every wing. The results then open once they're all done.
+- The group leader's clicks set it for everyone in the group who has the addon, also for those who come in later.
+  Anyone else's only change their own panel.
 - Cleared a wing? The results open when you leave, and going into another wing within half an hour carries on
   the same run. To keep them apart, end the run first.
 
@@ -99,7 +111,7 @@ Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
 - Bags and gear are only looked at outside combat. A potion looted and drunk in the same fight isn't counted.
 - Ammunition and spell reagents aren't counted as consumables.
 - **Traffic:** one or two small requests when you enter, one after a boss fight that ends without a kill in sight, one when
-  you leave with bosses alive, and one now and then for the prices of new kinds of items, many at a time. Outside dungeons and raids it does nothing.
+  you leave with bosses alive, one when the leader picks wings or ends the run, and one now and then for the prices of new kinds of items, many at a time. Outside dungeons and raids it does nothing.
 
 ## Development
 

@@ -67,8 +67,7 @@ local function menu()
 	if R.run and not R.run.raid then
 		table.insert(items, { text = "Results so far", notCheckable = true, func = R.ShowLatest })
 	end
-	local leading = UnitIsPartyLeader("player") and GetNumPartyMembers() + GetNumRaidMembers() > 0
-	table.insert(items, { text = leading and "End run for everyone" or "End run", notCheckable = true, func = R.EndRun })
+	table.insert(items, { text = R.IsLeading() and "End run for everyone" or "End run", notCheckable = true, func = R.EndRun })
 	table.insert(items, { text = "Earlier runs", notCheckable = true, func = R.ShowHistory })
 	table.insert(items, { text = "Options", notCheckable = true, func = R.OpenOptions })
 	return items

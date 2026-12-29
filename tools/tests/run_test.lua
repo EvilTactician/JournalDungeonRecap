@@ -204,6 +204,7 @@ function SendAddonMessage(prefix, message)
 	end
 end
 local said = {}
+local function lastSent() return server.log[#server.log] end
 function SendChatMessage(m, c) said[#said + 1] = c .. " " .. m end
 
 server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,Normal"
@@ -640,6 +641,43 @@ is(R.IsCleared(R.run), true, "and then it's cleared")
 R.EndRun()
 is(R.run, nil, "ended outside")
 is(latest().unfinished, nil, "as cleared")
+
+-----------------------------------------
+print("the leader picks the wings")
+server.killed = 0
+enter("Scarlet Monastery", "party", 2)
+local SM = "Scarlet Monastery:party:1"
+R.ToggleFullClear(R.run)
+is(lastSent(), "W:" .. SM .. ":0,1", "told the party")
+R.ToggleWing(R.run, 0)
+is(lastSent(), "W:" .. SM .. ":1", "and a wing")
+asked = server.sent
+fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Mage")
+is(server.sent, asked + 1, "someone who comes in later is told")
+is(lastSent(), "W:" .. SM .. ":1", "what counts")
+R.EndRun() leave()
+leader = "Mage"
+enter("Scarlet Monastery", "party", 2)
+local wanted = false
+for _, m in ipairs(server.log) do if m == "Q:" .. SM then wanted = true end end
+is(wanted, true, "a member asks on coming in")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Hunt")
+is(R.IsFullClear(R.run), false, "not from just anyone")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Mage")
+is(R.IsFullClear(R.run), true, "from the leader")
+asked = server.sent
+R.ToggleWing(R.run, 0)
+is(server.sent, asked, "a member's click is only theirs")
+is(R.run.tracked[0], nil, "and works")
+fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Hunt")
+is(server.sent, asked, "a member doesn't answer")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0", "PARTY", "Mage")
+is(R.run.tracked[0] and R.run.tracked[1], true, "a wing fought in stays")
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":", "PARTY", "Mage")
+is(R.run.tracked[0], nil, "taken out again")
+R.EndRun() leave()
+leader = "Vex"
 
 -----------------------------------------
 print("the leader ends it for everyone")

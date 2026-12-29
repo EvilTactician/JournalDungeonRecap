@@ -46,7 +46,11 @@ local function bossRow()
 		if not self.action or not R.run then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(self.name:GetText())
-		GameTooltip:AddLine(self.tip(R.run, self.wing), 1, 1, 1, true)
+		local text, click = self.tip(R.run, self.wing)
+		GameTooltip:AddLine(text, 1, 1, 1, true)
+		if click and R.IsLeading() then
+			GameTooltip:AddLine("You lead the group: this sets it for everyone with the addon.", R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
+		end
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -54,14 +58,14 @@ local function bossRow()
 end
 
 local function wingTip(run, wing)
-	if not run.tracked[wing] then return "Click to count this wing. Fighting one of its bosses does it too." end
+	if not run.tracked[wing] then return "Click to count this wing. Fighting one of its bosses does it too.", true end
 	if R.WingFought(run, wing) then return "This wing counts: you've fought here." end
-	return "Click to leave this wing out."
+	return "Click to leave this wing out.", true
 end
 
 local function fullTip(run)
 	return R.IsFullClear(run) and "Every wing counts. Click to count only the ones you've fought in."
-		or "Click to count every wing. The results open once you've done them all."
+		or "Click to count every wing. The results open once you've done them all.", true
 end
 
 local function lineRow()
