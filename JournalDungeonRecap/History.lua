@@ -80,7 +80,11 @@ local function create()
 
 	function window:Refresh()
 		self.rows:Reset()
-		for i, run in ipairs(R.db.history) do
+		-- One left with the final boss dead can still go on, but belongs here.
+		local list = {}
+		if R.run and R.IsCleared(R.run) then list[1] = R.run end
+		for _, run in ipairs(R.db.history) do list[#list + 1] = run end
+		for i, run in ipairs(list) do
 			local row = self.rows:Get()
 			row.run = run
 			row:SetPoint("TOPLEFT", self.scroll.content, "TOPLEFT", 0, -(i - 1) * ROW)
@@ -93,8 +97,8 @@ local function create()
 				cell:SetTextColor(unpack(color))
 			end
 		end
-		if #R.db.history == 0 then self.empty:Show() else self.empty:Hide() end
-		self.scroll:SetContentHeight(#R.db.history * ROW)
+		if #list == 0 then self.empty:Show() else self.empty:Hide() end
+		self.scroll:SetContentHeight(#list * ROW)
 	end
 end
 

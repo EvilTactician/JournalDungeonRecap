@@ -1,8 +1,8 @@
--- What a consumable cost you: what the auction house bot would have paid you for it, after the
--- auction house's cut. mod-retail-ah answers that anywhere ("KC", see its RetailAHCraftPrices.cpp)
--- from mod-ah-bot-plus's price list. Without an offer it's what a vendor pays.
+-- What an item is worth: what the auction house bot pays you for it, after the auction house's cut,
+-- or a vendor where that's more. mod-retail-ah answers that anywhere ("KC", see its RetailAHCraftPrices.cpp)
+-- from mod-ah-bot-plus's price list.
 --
--- Each kind of item is asked about once, together with any others used in the same moment, and the
+-- Each kind of item is asked about once, together with any others that came up around then, and the
 -- answer is kept for a day.
 
 local R = JournalDungeonRecap
@@ -20,15 +20,16 @@ local unsupported = false
 
 local ask
 
-local function vendorPrice(item)
+function R.VendorPrice(item)
 	return (select(11, GetItemInfo(item))) or 0
 end
 
 -- Copper for one, and whether the bot said so.
 function R.Price(item)
 	local saved = R.db.prices[item]
-	if saved and saved[1] then return saved[1], true end
-	return vendorPrice(item), false
+	local vendor = R.VendorPrice(item)
+	if saved and saved[1] and saved[1] > vendor then return saved[1], true end
+	return vendor, false
 end
 
 local function fresh(item)
@@ -59,10 +60,15 @@ ask = function ()
 	end)
 end
 
-function R.WantPrice(item)
+-- within: seconds the question can wait for others to go with it.
+function R.WantPrice(item, within)
 	if unsupported or wanted[item] or fresh(item) then return end
 	wanted[item] = true
-	J.After(1, ask)
+	J.After(within or 1, ask)
+end
+
+function R.AskPrices()
+	ask()
 end
 
 local function readRows(text, cut)

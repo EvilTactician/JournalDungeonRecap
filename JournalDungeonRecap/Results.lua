@@ -5,7 +5,7 @@ local R = JournalDungeonRecap
 local J = Journal
 
 local COLUMN, GAP, PAD = 168, 8, 16
-local HEAD, TOP, BOTTOM = 62, 424, 104
+local HEAD, TOP, BOTTOM = 62, 424, 112
 local AWARD, STAT, DROP = 36, 15, 20
 local SHOWN_DROPS = 4
 
@@ -71,10 +71,18 @@ local function createColumn()
 		R.Box(card, "award")
 		card.name = R.Label(card, "GameFontNormal", R.GOLD)
 		card.name:SetPoint("TOPLEFT", card, "TOPLEFT", 7, -5)
-		card.why = R.Label(card, nil, { 0.85, 0.79, 0.69 })
+		card.why = R.Label(card, "JournalDungeonRecapFontTiny", { 0.85, 0.79, 0.69 })
 		card.why:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 7, 5)
 		card.why:SetPoint("RIGHT", card, "RIGHT", -4, 0)
 		card.why:SetHeight(11)
+		card:EnableMouse(true)
+		card:SetScript("OnEnter", function (self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(self.name:GetText())
+			GameTooltip:AddLine(self.why:GetText(), 1, 1, 1)
+			GameTooltip:Show()
+		end)
+		card:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		column.awards[i] = card
 	end
 
@@ -107,23 +115,24 @@ end
 
 local function killCell()
 	local cell = CreateFrame("Frame", nil, window.times)
-	cell:SetHeight(50)
+	cell:SetHeight(38)
 	cell.bar = cell:CreateTexture(nil, "ARTWORK")
 	cell.bar:SetHeight(4)
 	cell.bar:SetPoint("TOPLEFT", cell, "TOPLEFT")
 	cell.bar:SetPoint("TOPRIGHT", cell, "TOPRIGHT", -4, 0)
 	cell.time = R.Label(cell)
-	cell.time:SetPoint("TOPLEFT", cell, "TOPLEFT", 0, -8)
+	cell.time:SetPoint("TOPLEFT", cell, "TOPLEFT", 0, -7)
 	cell.name = R.Label(cell, nil, R.MUTED)
 	cell.name:SetPoint("TOPLEFT", cell.time, "BOTTOMLEFT", 0, -2)
 	cell.name:SetPoint("RIGHT", cell, "RIGHT", -4, 0)
 	cell.name:SetHeight(11)
 	cell.note = R.Label(cell, nil, R.BAD)
-	cell.note:SetPoint("TOPLEFT", cell.name, "BOTTOMLEFT", 0, -2)
+	cell.note:SetPoint("LEFT", cell.time, "RIGHT", 6, 0)
 	cell:EnableMouse(true)
 	cell:SetScript("OnEnter", function (self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(self.boss)
+		if self.wipes > 0 then GameTooltip:AddLine(R.Plural(self.wipes, "wipe", "wipes") .. " before the kill", 1, 1, 1) end
 		GameTooltip:Show()
 	end)
 	cell:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -180,7 +189,7 @@ end
 local function summary(run)
 	local dead, total = R.CountBosses(run)
 	local lines = { string.format("%s: %s %s in %s, %d of %d bosses, %s, %s.", R.title, run.name,
-		run.completedAt and "cleared" or "ended", R.Clock(R.RunTime(run)), dead, total, R.Plural(run.wipes, "wipe", "wipes"),
+		R.IsCleared(run) and "cleared" or "ended", R.Clock(R.RunTime(run)), dead, total, R.Plural(run.wipes, "wipe", "wipes"),
 		R.Plural(run.deaths, "death", "deaths")) }
 	local parts = {}
 	for _, player in ipairs((R.Party(run))) do
@@ -233,11 +242,11 @@ local function create()
 	heading = R.Label(window.money, "GameFontNormal", R.GOLD)
 	heading:SetPoint("TOPLEFT", window.money, "TOPLEFT", 11, -9)
 	heading:SetText("What you made")
-	window.coin = moneyLine(1, "Coin")
-	window.vendor = moneyLine(2, "Vendor loot")
+	window.coin = moneyLine(1, "Coin", R.CoinTip)
+	window.loot = moneyLine(2, "Loot", R.LootTip)
 	window.consumables = moneyLine(3, "Consumables", R.ConsumablesTip)
-	window.repairs = moneyLine(4, "Repairs")
-	window.profit = moneyLine(5, "Profit")
+	window.repairs = moneyLine(4, "Repairs", R.RepairsTip)
+	window.profit = moneyLine(5, "Profit", R.ProfitTip)
 
 	local close = J.CreateButton(window, "Close", 90, 24)
 	close:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD, 14)
@@ -257,7 +266,7 @@ local function create()
 		wait = wait - elapsed
 		if wait > 0 then return end
 		wait = 1
-		if self.serial ~= R.serial or (self.run == R.run and not self.run.completedAt) then self:Refresh() end
+		if self.serial ~= R.serial or (self.run.since and not self.run.completedAt) then self:Refresh() end
 	end)
 
 	function window:Refresh()
@@ -267,14 +276,16 @@ local function create()
 		local width = max(4, #list) * (COLUMN + GAP) - GAP
 		self:SetWidth(width + 2 * PAD)
 
-		self.title:SetText(run.name .. (run.completedAt and " cleared" or ""))
+		self.title:SetText(run.name .. (R.IsCleared(run) and " cleared" or ""))
 		local levels = run.level and ("level " .. run.level .. (run.level2 and run.level2 > run.level and (" to " .. run.level2) or "")) or ""
 		self.sub:SetText((run.difficulty and run.difficulty ~= "" and (run.difficulty .. ", ") or "") .. levels
-			.. (run.unfinished and ", unfinished" or "") .. (run.date and (", " .. run.date) or "") .. (run.example and ". Made-up numbers." or ""))
+			.. (run.unfinished and ", unfinished" or "") .. (run.date and (", " .. run.date) or "")
+			.. (run.leftAt and not run.stored and ". Come back within half an hour to carry on." or "") .. (run.example and ". Made-up numbers." or ""))
 		local best = R.Best(run)
-		self.time:Set(R.Clock(R.RunTime(run)), run.record and (run.best and "New best time" or "First clear")
+		local record = R.Record(run)
+		self.time:Set(R.Clock(R.RunTime(run)), record and (record == "best" and "New best time" or "First clear")
 			or best and ("Time, best " .. R.Clock(best.time)) or "Time")
-		self.time.value:SetTextColor(unpack(run.record and R.GOOD or R.TEXT))
+		self.time.value:SetTextColor(unpack(record and R.GOOD or R.TEXT))
 		local dead, total = R.CountBosses(run)
 		self.bosses:Set(dead .. " of " .. total, "Bosses killed")
 		self.wipes:Set(run.wipes, run.wipes == 1 and "Wipe" or "Wipes")
@@ -346,30 +357,35 @@ local function create()
 		end
 
 		self.cells:Reset()
+		-- One row up to four, two rows of up to ten above that.
 		local space = width - 230 - GAP - 22
-		local fit = math.floor(space / 66)
-		local cells = min(#run.kills, fit)
+		local cells = min(#run.kills, 20)
+		local perRow = cells <= 4 and 4 or max(4, math.ceil(cells / 2))
 		for i = 1, cells do
-			-- Too many to fit: the latest ones, which include the final boss.
+			-- Too many to fit: the latest ones.
 			local kill = run.kills[#run.kills - cells + i]
 			local boss = R.BossByKey(run, kill[1])
 			local cell = self.cells:Get()
-			cell:SetWidth(space / max(cells, 6))
+			cell:SetWidth(space / perRow)
 			cell:ClearAllPoints()
-			cell:SetPoint("TOPLEFT", self.times, "TOPLEFT", 11 + (i - 1) * space / max(cells, 6), -32)
+			cell:SetPoint("TOPLEFT", self.times, "TOPLEFT", 11 + (i - 1) % perRow * space / perRow, -29 - math.floor((i - 1) / perRow) * 40)
 			cell.boss = boss and boss.name or "?"
 			cell.time:SetText(R.Clock(kill[2]))
 			cell.name:SetText(cell.boss)
 			local wipes = boss and boss.wipes or 0
-			cell.note:SetText(wipes > 0 and R.Plural(wipes, "wipe", "wipes") or "")
+			-- No room for words with ten in a row.
+			cell.note:SetText(wipes > 0 and (perRow > 6 and ("x" .. wipes) or R.Plural(wipes, "wipe", "wipes")) or "")
+			cell.wipes = wipes
 			cell.bar:SetTexture(unpack(wipes > 0 and R.BAD or R.GOOD))
 		end
 
 		local costs = R.Costs(run)
 		self.coin.value:SetText(R.Money(costs.coin))
-		self.vendor.value:SetText(R.Money(costs.vendor))
+		self.loot.value:SetText(R.Money(costs.loot or 0))
 		self.consumables.value:SetText(R.Money(-costs.consumables))
 		self.repairs.value:SetText(R.Money(-costs.repairs))
+		self.consumables.value:SetTextColor(unpack(costs.consumables > 0 and R.BAD or R.TEXT))
+		self.repairs.value:SetTextColor(unpack(costs.repairs > 0 and R.BAD or R.TEXT))
 		self.profit.value:SetText(R.Money(costs.profit))
 		self.profit.value:SetTextColor(unpack(costs.profit >= 0 and R.GOOD or R.BAD))
 		J.SetEnabled(self.post, GetNumPartyMembers() > 0 and not run.example)
@@ -409,8 +425,9 @@ function R.ExampleRun()
 		fallen = { { 640, "Malakor", "Sandfury Blood Drinker", "Shadow Bolt" }, { 1912, "Malakor", "Gahz'rilla", "Freeze Solid" },
 			{ 1918, "Zulmar", "Gahz'rilla", "Gahz'rilla Slam" }, { 1921, "Tazra", "Gahz'rilla", ACTION_SWING } },
 		wipes = 1, deaths = 4, xp = 48200,
-		costs = { coin = 18400, vendor = 11200, consumables = 13000, repairs = 3800, count = 6, profit = 12800 },
+		costs = { coin = 18400, loot = 11200, consumables = 13000, repairs = 3800, count = 6, profit = 12800 },
 	}
+	run.topLoot = { { 4338, 14, 6300, true }, { 9484, 1, 3200, true }, { 4306, 9, 1700, true } }
 	local bosses = { { "Theka the Martyr", 370 }, { "Antu'sul", 705 }, { "Witch Doctor Zum'rah", 980 }, { "Nekrum Gutchewer", 1325 },
 		{ "Shadowpriest Sezz'ziz", 1351 }, { "Hydromancer Velratha", 1660 }, { "Gahz'rilla", 2032, 1 }, { "Chief Ukorz Sandscalp", 2486 } }
 	for i, b in ipairs(bosses) do

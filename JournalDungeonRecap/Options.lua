@@ -36,7 +36,7 @@ function R.CreateOptions()
 	addCheck("notice", "Show a notice when a run starts", "A bar at the top of the screen for ten seconds, with a button that opens the panel.")
 	addCheck("autoPanel", "Open the panel when a run starts", "Instead of the notice.")
 	addCheck("autoResults", "Open the results when you leave a finished dungeon",
-		"Five player dungeons only, once the final boss is dead. /recap results opens them any time.")
+		"Five player dungeons only, with the final boss dead. /recap results opens them any time.")
 	addCheck("minimap", "Show the minimap button during a run", "Left-click it for the panel, right-click it for more, drag it to move it.",
 		R.UpdateMinimapButton)
 

@@ -67,7 +67,8 @@ local function menu()
 	if R.run and not R.run.raid then
 		table.insert(items, { text = "Results so far", notCheckable = true, func = R.ShowLatest })
 	end
-	table.insert(items, { text = "End run", notCheckable = true, func = R.EndRun })
+	local leading = UnitIsPartyLeader("player") and GetNumPartyMembers() + GetNumRaidMembers() > 0
+	table.insert(items, { text = leading and "End run for everyone" or "End run", notCheckable = true, func = R.EndRun })
 	table.insert(items, { text = "Earlier runs", notCheckable = true, func = R.ShowHistory })
 	table.insert(items, { text = "Options", notCheckable = true, func = R.OpenOptions })
 	return items
@@ -85,7 +86,7 @@ function R.CreateMinimapButton()
 
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(24, 24)
-	icon:SetPoint("CENTER", button, "CENTER", 1.5, 0.5)
+	icon:SetPoint("CENTER", button, "CENTER", 0, 0.5)
 	icon:SetTexture(R.ICON)
 	local ring = button:CreateTexture(nil, "OVERLAY")
 	ring:SetSize(61, 61)

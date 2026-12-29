@@ -1,4 +1,4 @@
--- The bar at the top of the screen: a run has started, or the final boss is dead.
+-- The bar at the top of the screen: a run has started, or every boss is dead.
 
 local R = JournalDungeonRecap
 local J = Journal
@@ -11,7 +11,7 @@ local bar
 
 local function create()
 	bar = CreateFrame("Frame", "JournalDungeonRecapNotice", UIParent)
-	bar:SetSize(470, 58)
+	bar:SetSize(480, 58)
 	bar:SetPoint("TOP", UIParent, "TOP", 0, -70)
 	bar:SetFrameStrata("HIGH")
 	bar:EnableMouse(true)
@@ -28,14 +28,17 @@ local function create()
 	bar.text = R.Label(bar)
 	bar.text:SetPoint("TOPLEFT", bar.title, "BOTTOMLEFT", 0, -4)
 
-	bar.second = J.CreateButton(bar, "Later", 58, 24)
-	bar.second:SetPoint("RIGHT", bar, "RIGHT", -11, 0)
-	bar.second:SetScript("OnClick", function () bar:Hide() end)
-	bar.first = J.CreateButton(bar, "", 92, 24)
+	bar.close = R.CloseButton(bar)
+	bar.first = J.CreateButton(bar, "", 96, 24)
+	bar.first:SetPoint("RIGHT", bar, "RIGHT", -34, 0)
 	bar.first:SetScript("OnClick", function ()
 		bar:Hide()
 		bar.action()
 	end)
+	bar.title:SetPoint("RIGHT", bar.first, "LEFT", -8, 0)
+	bar.title:SetHeight(17)
+	bar.text:SetPoint("RIGHT", bar.first, "LEFT", -8, 0)
+	bar.text:SetHeight(12)
 
 	bar:SetScript("OnUpdate", function (self, elapsed)
 		-- Stays while the mouse is on it or its buttons.
@@ -53,20 +56,12 @@ local function create()
 	end)
 end
 
-local function show(title, text, button, action, seconds, later)
+local function show(title, text, button, action, seconds)
 	if not bar then create() end
 	bar.title:SetText(title)
 	bar.text:SetText(text)
 	bar.first:SetText(button)
 	bar.action = action
-	bar.first:ClearAllPoints()
-	if later then
-		bar.second:Show()
-		bar.first:SetPoint("RIGHT", bar.second, "LEFT", -6, 0)
-	else
-		bar.second:Hide()
-		bar.first:SetPoint("RIGHT", bar, "RIGHT", -11, 0)
-	end
 	bar.left = seconds + FADE
 	bar:SetAlpha(1)
 	bar:Show()
@@ -83,7 +78,7 @@ function Notices.Entered(run)
 end
 
 -----------------------------------------
--- the end: the final boss is dead and every roll is over
+-- the end: every boss is dead and every roll is over
 
 local rolls = {}              -- roll id -> { item, when it runs out }
 
@@ -112,7 +107,7 @@ end
 
 function Notices.WatchLoot(run)
 	J.After(8, function ()
-		if R.run ~= run or not run.completedAt or run.announced then return end
+		if R.run ~= run or not run.since or not run.completedAt or run.announced then return end
 		if rollsLeft() then
 			Notices.WatchLoot(run)
 			return
@@ -123,7 +118,7 @@ function Notices.WatchLoot(run)
 			show(title, "Saved to your earlier runs when you leave.", "Open panel", R.ShowPanel, 15)
 		else
 			show(title, R.db.autoResults and "The full results open when you leave." or "The full results are ready.", "Show results",
-				function () R.ShowResults(run) end, 20, true)
+				function () R.ShowResults(run) end, 20)
 		end
 	end)
 end

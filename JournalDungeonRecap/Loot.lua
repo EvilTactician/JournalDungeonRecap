@@ -50,13 +50,15 @@ local function qualityOf(link)
 	return 1
 end
 
-local function addVendorValue(run, link, count, again)
-	local price = select(11, GetItemInfo(link))
-	if price then
-		run.vendor = run.vendor + price * count
-	elseif not again then
-		J.After(2, function () addVendorValue(run, link, count, true) end)
-	end
+-- What you looted: run.loot[item] = { count }. Things that stack count whatever becomes of them: they
+-- may be in the reagent bank a second later. Things that don't (gear, recipes, lockboxes) count only
+-- while they're in your bags and not soulbound: held of them were at the last look, fresh have come since.
+local function addLoot(run, id, count)
+	local entry = run.loot[id] or { count = 0, fresh = 0 }
+	run.loot[id] = entry
+	entry.count = entry.count + count
+	entry.fresh = entry.fresh + count
+	R.WantPrice(id, 8)
 end
 
 local function received(name, link, count, won)
@@ -69,7 +71,7 @@ local function received(name, link, count, won)
 		expected[key] = nil
 		return
 	end
-	if name == UnitName("player") then addVendorValue(run, link, count) end
+	if name == UnitName("player") then addLoot(run, id, count) end
 	local quality = qualityOf(link)
 	if quality >= RARE then
 		run.drops[#run.drops + 1] = { name = name, link = link, id = id, quality = quality, count = count > 1 and count or nil,
@@ -180,15 +182,53 @@ local spellOf = {}            -- item -> its spell's name, or false
 local carried = {}            -- item -> how many, at the last look
 local carriedBy = {}          -- spell name -> { items }
 local checking = 0
+local selling = false         -- a vendor's window is open: what goes now is sold
+
+local tooltip = CreateFrame("GameTooltip", "JournalDungeonRecapTooltip", nil, "GameTooltipTemplate")
+
+local function isSoulbound(bag, slot)
+	tooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
+	tooltip:SetBagItem(bag, slot)
+	for i = 2, min(5, tooltip:NumLines()) do
+		if _G["JournalDungeonRecapTooltipTextLeft" .. i]:GetText() == ITEM_SOULBOUND then return true end
+	end
+	return false
+end
+
+local function isSingle(item)
+	return select(8, GetItemInfo(item)) == 1
+end
+
+local found = {}              -- looted item that doesn't stack -> how many are in the bags, not soulbound
+
+local function settleHeld(run)
+	for item, entry in pairs(run.loot) do
+		if isSingle(item) then
+			local now = min(entry.count, found[item] or 0)
+			local before = (entry.held or 0) + entry.fresh
+			if selling and before > now then entry.sold = (entry.sold or 0) + before - now end
+			entry.held, entry.fresh = now, 0
+		end
+	end
+	R.Changed()
+end
 
 function look.bags()
-	-- Something is being used: countUsed looks again after it.
-	if checking > 0 then return end
+	-- Something is being used: countUsed looks again after it. At a vendor: once the window closes.
+	if checking > 0 or selling == "open" then
+		due.bags = true
+		return
+	end
+	local run = R.run
 	wipe(carried)
 	wipe(carriedBy)
+	wipe(found)
 	for bag = 0, NUM_BAG_SLOTS do
 		for slot = 1, GetContainerNumSlots(bag) do
 			local item = GetContainerItemID(bag, slot)
+			if item and run and run.loot[item] and isSingle(item) and not isSoulbound(bag, slot) then
+				found[item] = (found[item] or 0) + 1
+			end
 			if item and not carried[item] then
 				local spell = spellOf[item]
 				if spell == nil then
@@ -204,7 +244,20 @@ function look.bags()
 			end
 		end
 	end
+	if run and next(run.loot) then settleHeld(run) end
 end
+
+-- Also between two halves of a run. Not after the end: what it was worth is what you left with.
+R.On("MERCHANT_SHOW", function () selling = "open" end)
+R.On("MERCHANT_CLOSED", function ()
+	if selling ~= "open" then return end -- it comes twice
+	selling = "closed"
+	J.After(0.5, function ()
+		local run = R.run
+		if selling == "closed" and run and (run.since or not R.IsCleared(run)) then look.bags() end
+		if selling == "closed" then selling = false end
+	end)
+end)
 
 local function countUsed(items)
 	checking = checking - 1
@@ -236,32 +289,38 @@ R.OnRun("BAG_UPDATE", function () lookSoon("bags") end)
 -- repairs: what fixing your gear costs now, over what it did when the run began
 
 local SLOTS = { 1, 3, 5, 6, 7, 8, 9, 10, 16, 17, 18 }
-local repairTip = CreateFrame("GameTooltip", "JournalDungeonRecapTooltip", nil, "GameTooltipTemplate")
-local lastRepair
+local repairCost = {}         -- slot and item -> what repairing it cost at the last look
 
 function look.gear()
 	local run = R.run
 	if not run then return end
-	local total = 0
-	repairTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+	tooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
 	for _, slot in ipairs(SLOTS) do
-		local _, _, cost = repairTip:SetInventoryItem("player", slot)
-		total = total + (cost or 0)
+		local link = GetInventoryItemLink("player", slot)
+		if link then
+			local _, _, cost = tooltip:SetInventoryItem("player", slot)
+			cost = cost or 0
+			-- An item just put on starts from the wear it came with. One that costs less than before was
+			-- repaired on the way: what it had lost still counts, and new wear is added to it.
+			local key = slot .. link
+			local before = repairCost[key]
+			if before and cost > before then
+				run.repairs = run.repairs + cost - before
+				R.Changed()
+			end
+			repairCost[key] = cost
+		end
 	end
-	-- Less than before: repaired on the way. That was wear from this run or before, and counts once.
-	if lastRepair and total > lastRepair then
-		run.repairs = run.repairs + total - lastRepair
-		R.Changed()
-	end
-	lastRepair = total
 end
 R.OnRun("UPDATE_INVENTORY_DURABILITY", function () lookSoon("gear") end)
 
--- The run is ending: the wear of the last fight belongs to it.
+-- The run is ending: the wear of the last fight belongs to it, and what's in the bags now counts.
 function R.FinishLoot()
-	if due.gear then
-		due.gear = nil
-		look.gear()
+	for what in pairs(look) do
+		if due[what] then
+			due[what] = nil
+			look[what]()
+		end
 	end
 end
 
@@ -298,21 +357,58 @@ function R.ResetLoot()
 	wipe(expected)
 	wipe(disenchanting)
 	checking = 0
-	lastRepair = nil
+	wipe(repairCost)
 	lastXP, lastMax = UnitXP("player"), UnitXPMax("player")
 	lookSoon("bags")
 	lookSoon("gear")
 end
 
--- What the run made and cost: { coin, vendor, consumables, repairs, profit, count }, in copper.
+-- What one kind of looted item is worth: copper, how many of them count, and whether that's the bot's price.
+local function lootValue(item, entry)
+	local price, fromBot = R.Price(item)
+	local count = isSingle(item) and (entry.held or 0) + entry.fresh or entry.count
+	local sold = entry.sold or 0
+	return count * price + sold * R.VendorPrice(item), count + sold, fromBot and sold == 0
+end
+
+-- What the run made and cost: { coin, loot, consumables, repairs, profit, count }, in copper.
 function R.Costs(run)
 	if run.costs then return run.costs end
-	local consumables, count = 0, 0
+	local loot, consumables, count = 0, 0, 0
+	for item, entry in pairs(run.loot or {}) do loot = loot + lootValue(item, entry) end
 	for item, used in pairs(run.used) do
 		consumables = consumables + R.Price(item) * used
 		count = count + used
 	end
-	consumables = floor(consumables + 0.5)
-	return { coin = run.coin, vendor = run.vendor, consumables = consumables, repairs = run.repairs, count = count,
-		profit = run.coin + run.vendor - consumables - run.repairs }
+	return { coin = run.coin, loot = loot, consumables = consumables, repairs = run.repairs, count = count,
+		profit = run.coin + loot - consumables - run.repairs }
+end
+
+local TOP_LOOT = 12
+
+-- The most valuable things looted, { item, count, value, from the bot }, and how many more there are.
+function R.TopLoot(run)
+	if run.topLoot then return run.topLoot, run.moreLoot end
+	local list = {}
+	for item, entry in pairs(run.loot or {}) do
+		local value, count, fromBot = lootValue(item, entry)
+		if value > 0 then list[#list + 1] = { item, count, value, fromBot } end
+	end
+	table.sort(list, function (a, b)
+		if a[3] ~= b[3] then return a[3] > b[3] end
+		return a[1] < b[1]
+	end)
+	local more = max(0, #list - TOP_LOOT)
+	for i = #list, TOP_LOOT + 1, -1 do list[i] = nil end
+	return list, more
+end
+
+-- A stored run keeps today's prices, and only the loot its tooltip shows.
+function R.SettleCosts(run)
+	if run.costs then return end
+	local top, more = R.TopLoot(run)
+	run.costs = R.Costs(run)
+	run.topLoot, run.moreLoot = top, more
+	run.loot = nil
+	R.Changed()
 end

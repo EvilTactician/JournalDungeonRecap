@@ -19,7 +19,7 @@ R.AWARDS = {
 	{ "Pocket Medic", "Most healing done", field("healing") },
 	{ "Meat Shield", "Most damage taken", field("taken") },
 	{ "Stood in the Fire", "Most damage taken, not the tank", function (player, party)
-		return player ~= party.tank and player.taken or 0
+		return party.tank and player ~= party.tank and player.taken or 0
 	end },
 	{ "Loot Goblin", "Most drops", function (player) return #player.loot end },
 	{ "Cursed by the Dice", "No drops at all", function (player, party)
@@ -32,7 +32,7 @@ R.AWARDS = {
 	end, field("biggest") },
 	{ "Floor Inspector", "Most deaths", field("deaths", 2) },
 	{ "Leeroy", "Most pulls that weren't the tank's", function (player, party)
-		return player ~= party.tank and player.pulls >= 3 and player.pulls or 0
+		return party.tank and player ~= party.tank and player.pulls >= 3 and player.pulls or 0
 	end },
 	{ "Kill Stealer", "Most killing blows", field("kills", 5) },
 	{ "Walking Apothecary", "Most potions", field("potions", 2) },
@@ -74,11 +74,6 @@ function R.Party(run)
 		party.drops = party.drops + #player.loot
 		party.deaths = party.deaths + player.deaths
 		if player.role == "TANK" and not party.tank then party.tank = player end
-	end
-	if not party.tank then
-		for _, player in ipairs(list) do
-			if player.taken > 0 and (not party.tank or player.taken > party.tank.taken) then party.tank = player end
-		end
 	end
 
 	if #list > 1 then

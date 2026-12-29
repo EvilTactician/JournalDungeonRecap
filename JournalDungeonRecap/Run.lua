@@ -1,8 +1,11 @@
 -- The run: when it starts, pauses and ends, its bosses, and attempts and wipes on them.
 --
 -- A run starts on entering a dungeon or raid. Leaving pauses it, unless you leave as a ghost;
--- coming back within RESUME seconds carries on. It's complete once the final boss is dead, and
--- goes to the history on leaving. One left for good before that goes there as unfinished.
+-- coming back within RESUME seconds carries on.
+--
+-- The clock stops when every boss is dead. With the final boss dead and others alive it runs on, as
+-- not every group stops there; leaving then shows the results, timed to the last kill, and the run
+-- is over once you don't come back. One left for good before the final boss is unfinished.
 --
 -- R.run is the run being tracked. It lives in the character's saved variables, so a /reload keeps it.
 
@@ -26,9 +29,34 @@ function R.Elapsed(run)
 	return run.elapsed + (run.since and max(0, time() - run.since) or 0)
 end
 
--- What the clock shows: it stops with the final boss.
+-- When the latest boss died.
+local function lastKill(run)
+	local latest
+	for _, kill in ipairs(run.kills) do latest = max(latest or 0, kill[2]) end
+	return latest
+end
+
+-- Whether the final boss is dead: with several wings fought in, that of the last one.
+function R.FinalDead(run)
+	if #run.kills == 0 then return false end
+	local last
+	if run.wings then
+		for wing in pairs(run.tracked) do last = max(last or wing, wing) end
+	end
+	for _, boss in ipairs(run.bosses) do
+		if boss.final and boss.killedAt and (not last or boss.wing == last) then return true end
+	end
+	return false
+end
+
+-- Cleared: every boss dead, or left with the final one dead.
+function R.IsCleared(run)
+	return run.completedAt ~= nil or (not run.since and not run.unfinished and R.FinalDead(run))
+end
+
+-- What the clock shows.
 function R.RunTime(run)
-	return run.completedAt or R.Elapsed(run)
+	return run.completedAt or (R.IsCleared(run) and lastKill(run)) or R.Elapsed(run)
 end
 
 local function pause(run)
@@ -88,16 +116,17 @@ local function markFinals(run)
 	for wing, boss in pairs(last) do (known[wing] or boss).final = true end
 end
 
-local function complete(run, boss, at)
-	run.completedAt = at
-	run.finalBoss = boss.key
-	R.Notices.WatchLoot(run)
-end
-
--- On into another wing after the final boss: the run isn't over after all.
-local function carryOn(run, boss)
-	local ended = run.completedAt and run.wings and R.BossByKey(run, run.finalBoss)
-	if ended and ended.wing ~= boss.wing then run.completedAt = nil end
+-- Every boss dead stops the clock; fighting on into another wing starts it again.
+local function checkComplete(run)
+	local dead, total = R.CountBosses(run)
+	if total > 0 and dead == total and #run.kills > 0 then
+		if not run.completedAt then
+			run.completedAt = lastKill(run)
+			R.Notices.WatchLoot(run)
+		end
+	else
+		run.completedAt, run.announced = nil, nil
+	end
 end
 
 -- at: seconds into the run, or nil when it was dead before you came.
@@ -108,11 +137,7 @@ local function markKilled(run, boss, at)
 	if at and not boss.rare then
 		run.kills[#run.kills + 1] = { boss.key, at }
 		run.tracked[boss.wing] = true
-		if boss.final then
-			complete(run, boss, at)
-		else
-			carryOn(run, boss)
-		end
+		checkComplete(run)
 	end
 	R.BossesChanged()
 end
@@ -267,7 +292,7 @@ function R.Engage(boss)
 	attempts[boss.key] = { boss = boss, deaths = 0 }
 	if not boss.rare then
 		run.tracked[boss.wing] = true
-		carryOn(run, boss)
+		checkComplete(run)
 	end
 	wait, quiet = 1, 0
 	ticker:Show()
@@ -311,47 +336,57 @@ end)
 -----------------------------------------
 -- best times
 
-local function bestKey(run)
-	if not run.instance then return nil end
+-- The best times of a dungeon and the wings done in it: by how many bosses died, so skipping some
+-- isn't faster than a full clear.
+local function bests(run)
+	if not run.instance then return {} end
 	local wings = {}
 	if run.wings then
 		for wing in pairs(run.tracked) do wings[#wings + 1] = wing end
 		table.sort(wings)
 	end
-	return run.instance .. ":" .. run.variant .. ":" .. table.concat(wings, ",")
+	local key = run.instance .. ":" .. run.variant .. ":" .. table.concat(wings, ",")
+	R.db.bests[key] = R.db.bests[key] or {}
+	return R.db.bests[key]
 end
 
+-- The time to beat. During a run that's the fullest clear there is.
 function R.Best(run)
-	if run.completedAt and run.best then return run.best end
-	local key = bestKey(run)
-	return key and R.db.best[key]
+	if run.stored or run.example then return run.best end
+	local all = bests(run)
+	if R.IsCleared(run) then return all[#run.kills] end
+	local most
+	for count in pairs(all) do
+		if count >= #run.kills and (not most or count > most) then most = count end
+	end
+	return most and all[most]
 end
 
 -- Seconds ahead (negative) or behind your best at the latest kill, or nil.
 function R.AgainstBest(run)
 	local best = R.Best(run)
 	local count = #run.kills
-	local at = best and best.kills and best.kills[count]
+	local at = best and best.kills[count]
 	return at and run.kills[count][2] - at
 end
 
-local function isFullRun(run)
+-- "first" or "best" for a cleared run that sets the time, unless some of its bosses were dead before you came.
+function R.Record(run)
+	if run.stored or run.example then return run.record end
+	if not run.instance or not R.IsCleared(run) then return nil end
 	for _, boss in ipairs(run.bosses) do
-		if boss.killedAt == -1 and R.InScope(run, boss) then return false end
+		if boss.killedAt == -1 and R.InScope(run, boss) then return nil end
 	end
-	return true
+	local best = R.Best(run)
+	return not best and "first" or R.RunTime(run) < best.time and "best" or nil
 end
 
 local function saveBest(run)
-	local key = bestKey(run)
-	if not key or not isFullRun(run) then return end
-	local best = R.db.best[key]
-	run.best = best -- the one to beat, for the results
-	if not best or run.completedAt < best.time then
+	run.record, run.best = R.Record(run), R.Best(run)
+	if run.record then
 		local kills = {}
 		for i, kill in ipairs(run.kills) do kills[i] = kill[2] end
-		R.db.best[key] = { time = run.completedAt, kills = kills }
-		run.record = true
+		bests(run)[#run.kills] = { time = R.RunTime(run), kills = kills }
 	end
 end
 
@@ -361,6 +396,10 @@ end
 local function instanceKey()
 	local name, kind, difficulty, difficultyName, players = GetInstanceInfo()
 	if kind ~= "party" and kind ~= "raid" then return nil end
+	-- Classic instances come without a name for it.
+	if not difficultyName or difficultyName == "" then
+		difficultyName = kind == "raid" and players and players > 0 and (players .. " Player") or _G["PLAYER_DIFFICULTY" .. (difficulty or 1)]
+	end
 	return name .. ":" .. kind .. ":" .. (difficulty or 1), name, kind, difficultyName, players
 end
 
@@ -392,8 +431,8 @@ startRun = function (fresh)
 		raid = kind == "raid" or GetNumRaidMembers() > 0,
 		who = UnitName("player"), level = UnitLevel("player"),
 		started = time(), since = time(), elapsed = 0,
-		bosses = {}, tracked = {}, kills = {}, players = {}, drops = {}, used = {}, reputation = {}, fallen = {},
-		wipes = 0, deaths = 0, coin = 0, vendor = 0, repairs = 0, xp = 0,
+		bosses = {}, tracked = {}, kills = {}, players = {}, drops = {}, used = {}, loot = {}, reputation = {}, fallen = {},
+		wipes = 0, deaths = 0, coin = 0, repairs = 0, xp = 0,
 	}
 	track(run)
 	if fresh then loadBosses(run) else J.After(1, function () loadBosses(run) end) end
@@ -415,63 +454,72 @@ local function forget()
 	R.Changed()
 end
 
--- Into the history, with today's prices and without what only tracking needs.
+-- Into the history. What it was worth is settled a little later, when the last prices are in.
 local function store(run)
-	run.costs = R.Costs(run)
+	saveBest(run)
+	run.completedAt = R.IsCleared(run) and R.RunTime(run) or nil
 	run.level2 = UnitLevel("player")
 	run.date = date("%d %b %Y %H:%M")
-	run.time = R.RunTime(run)
-	run.since, run.leftAt, run.loaded = nil, nil, nil
+	run.since, run.leftAt, run.loaded, run.announced = nil, nil, nil, nil
+	run.stored = true
 	table.insert(R.db.history, 1, run)
 	while #R.db.history > R.HISTORY_LIMIT do table.remove(R.db.history) end
+	R.AskPrices()
+	J.After(15, function () R.SettleCosts(run) end)
 end
 
--- An unfinished run that's over.
+-- A run that's over without you ending it.
 function R.CloseRun()
 	local run = R.run
 	if not run then return end
 	if run.since then pause(run) end
-	if run.completedAt then
-		saveBest(run)
-		store(run)
-	else
-		run.unfinished = true
-		local fought = #run.kills > 0 or run.wipes > 0
-		if fought or R.Elapsed(run) >= MIN_LENGTH then store(run) end
-	end
+	run.unfinished = not R.IsCleared(run) or nil
+	if not run.unfinished or #run.kills > 0 or run.wipes > 0 or R.Elapsed(run) >= MIN_LENGTH then store(run) end
 	forget()
-end
-
-local function finishRun(run)
-	saveBest(run)
-	store(run)
-	forget()
-	if not run.raid and R.db.autoResults then
-		J.After(2, function () R.ShowResults(run) end)
-	end
 end
 
 -- Ends the run by hand, also halfway: the results open whatever is still alive.
-function R.EndRun()
+local function endRun()
 	local run = R.run
-	if not run then
-		R.Print("you're not in a run.")
-		return
+	if run.since then
+		R.FinishLoot()
+		pause(run)
 	end
-	local wasInside = inside
-	if run.since then R.FinishLoot() end
-	if run.since then pause(run) end
-	if run.completedAt then saveBest(run) else run.unfinished = true end
+	run.unfinished = not R.IsCleared(run) or nil
 	store(run)
 	forget()
 	-- Not started again until you've been outside.
-	if wasInside then R.char.ended = run.key end
+	if inside then R.char.ended = run.key end
 	if run.raid then
 		R.Print(run.name .. " saved to your earlier runs.")
 	else
 		R.ShowResults(run)
 	end
 end
+
+-- The leader ends it for everyone with the addon; anyone else only for themselves.
+local PREFIX = "JDRECAP"
+
+function R.EndRun()
+	local run = R.run
+	if not run then
+		R.Print("you're not in a run.")
+		return
+	end
+	if run.since and UnitIsPartyLeader("player") and GetNumPartyMembers() + GetNumRaidMembers() > 0 then
+		SendAddonMessage(PREFIX, "E:" .. run.key, GetNumRaidMembers() > 0 and "RAID" or "PARTY")
+	end
+	endRun()
+end
+
+R.On("CHAT_MSG_ADDON", function (prefix, message, _, sender)
+	if prefix ~= PREFIX or sender == UnitName("player") then return end
+	local run = R.run
+	if run and run.since and message == "E:" .. run.key and UnitIsPartyLeader(sender) then
+		R.Print(sender .. " ended the run.")
+		endRun()
+	end
+end)
 
 local function checkExpired()
 	local run = R.run
@@ -510,19 +558,24 @@ local function whereAmI()
 	if not run then return end
 	R.run = run
 	if isGhost() then return end
-	if run.since then
+	local leaving = run.since ~= nil
+	if leaving then
 		R.FinishLoot()
 		pause(run)
 		stopTracking()
 	end
 	if run.completedAt then
-		finishRun(run)
+		R.CloseRun()
 	else
 		-- Which of its kills the server has too: that's how a new copy is told from this one on coming back.
 		askKills(run, R.Elapsed(run))
 		checkExpired()
 		R.UpdateMinimapButton()
 		J.After(RESUME + 1, checkExpired)
+	end
+	if leaving and R.IsCleared(run) and not run.raid and R.db.autoResults then
+		R.AskPrices()
+		J.After(2, function () R.ShowResults(run) end)
 	end
 end
 

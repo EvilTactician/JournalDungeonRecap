@@ -202,6 +202,15 @@ end
 
 -----------------------------------------
 
+-- Smaller than the game's small font, for explanations in tight places.
+local tiny = CreateFont("JournalDungeonRecapFontTiny")
+do
+	local file, size, flags = GameFontHighlightSmall:GetFont()
+	tiny:SetFont(file, size - 1.5, flags)
+	tiny:SetShadowColor(0, 0, 0, 1)
+	tiny:SetShadowOffset(1, -1)
+end
+
 R.On("ADDON_LOADED", function (name)
 	if name ~= "JournalDungeonRecap" then return end
 	JournalDungeonRecapDB = JournalDungeonRecapDB or {}
@@ -210,7 +219,7 @@ R.On("ADDON_LOADED", function (name)
 	for key, value in pairs(DEFAULTS) do
 		if R.db[key] == nil then R.db[key] = value end
 	end
-	for _, key in ipairs({ "positions", "history", "best", "prices" }) do
+	for _, key in ipairs({ "positions", "history", "bests", "prices" }) do
 		R.db[key] = R.db[key] or {}
 	end
 	R.CreateMinimapButton()

@@ -1,10 +1,10 @@
-# Dungeon Recap 0.1.1
+# Dungeon Recap 0.1.2
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-0.1.1-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-0.1.2-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -26,28 +26,36 @@ on the minimap's edge shows how many bosses are down. Click either for the panel
 - **Time**, and how far ahead of or behind your best run you are. It pauses while you're outside, but not on a corpse run.
 - **Wipes** per boss: a boss fight in which someone died and the boss didn't.
 - **Deaths**, with what killed whom in the tooltip.
-- **What it earns and costs you**: your share of the coin, the vendor value of what you looted, the consumables you
-  used and the wear on your gear.
+- **What it earns and costs you**: your share of the coin, what your loot is worth, the consumables you used and the
+  wear on your gear, repaired or not.
 - **Drops**, rare and better, and who got them.
 - **Experience and reputation**.
 
 ## The results
 
-Once the final boss is dead and the last roll is over, a notice says so, and the results open when you leave. Each of the
-five players has a column with their class, role, numbers, drops and one to three accolades, from **Big Numbers**
-to **Floor Inspector**.
+Not every group stops at the final boss, so a run ends in one of these ways:
+
+- **Every boss is dead**: the clock stops, a notice says so after the last roll, and the results open when you leave.
+- **You leave with the final boss dead and others alive**: the results open, timed to the last boss you killed. Come back
+  within half an hour and the run carries on.
+- **You end it yourself**: right-click the minimap button, or `/recap end`. When the group leader does, it ends for
+  everyone in the group who has the addon.
+
+Each of the five players has a column with their class, role, numbers, drops and one to three accolades, from
+**Big Numbers** to **Floor Inspector**.
 
 Raids get the panel and a place in your earlier runs, but no results screen.
 
-Your last 100 runs are kept, along with your best time for each dungeon and raid.
+Your last 100 runs are kept, along with your best times. Those are kept by how many bosses died, so skipping
+some isn't faster than a full clear.
 
 ## Requirements
 
 | | |
 |---|---|
 | [mod-forever-journal](https://github.com/EvilTactician/wow-mod-forever-journal) | **Required**, the server module and its Journal addon: the boss lists, and which bosses are dead. |
-| [mod-retail-ah](https://github.com/EvilTactician/wow-mod-retail-ah) with [mod-ah-bot-plus](https://github.com/EvilTactician/wow-mod-ah-bot-plus) | Optional. Consumables are counted at what the auction house bot would have paid you for them, after the auction house's cut. It needs the bot's `AuctionHouseBot.Seller.StablePrices`. Otherwise they're counted at their vendor price. |
-| [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) 3.3.3 | Optional. Role icons like the ones on its party frames, and the minimap button hides in farm mode. |
+| [mod-retail-ah](https://github.com/EvilTactician/wow-mod-retail-ah) with [mod-ah-bot-plus](https://github.com/EvilTactician/wow-mod-ah-bot-plus) | Optional. Loot and consumables are counted at what the auction house bot pays for them, after the auction house's cut, or a vendor where that's more. It needs the bot's `AuctionHouseBot.Seller.StablePrices`. Without it everything is counted at its vendor price. |
+| [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) 3.3.4 | Optional. Role icons like the ones on its party frames, and the minimap button hides in farm mode. |
 
 There's no server module of its own.
 
@@ -69,13 +77,16 @@ Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
 ## Good to know
 
 - An unfinished run carries on if you're back within half an hour. After that, or once the dungeon is reset, it goes to
-  your earlier runs as unfinished.
+  your earlier runs as unfinished. The party breaking up doesn't end a run by itself.
+- Loot counts when you receive it, so it doesn't matter if it goes to a reagent bank. Things that don't stack, such as gear,
+  recipes and lockboxes, only count while they're in your bags and not soulbound when the run ends. Sold on the way, they
+  count for what the vendor paid; disenchanted, the materials count instead.
 - The numbers come from the combat log, which reaches about 170 yards in a dungeon.
 - Damage absorbed by a shield, such as Power Word: Shield, isn't in the 3.3.5a combat log as healing, so it isn't counted.
 - Bags and gear are only looked at outside combat. A potion looted and drunk in the same fight isn't counted.
 - Ammunition and spell reagents aren't counted as consumables.
 - **Traffic:** one or two small requests when you enter, one after a boss fight that ends without a kill in sight, one when
-  you leave an unfinished run, and one for the price of each new kind of consumable. Outside dungeons and raids it does nothing.
+  you leave with bosses alive, and one now and then for the prices of new kinds of items, many at a time. Outside dungeons and raids it does nothing.
 
 ## Development
 

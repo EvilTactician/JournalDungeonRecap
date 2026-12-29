@@ -80,6 +80,11 @@ local function lineRow()
 	return row
 end
 
+local function priceNote()
+	GameTooltip:AddLine("Counted at what the auction house bot pays after the cut, or a vendor where that's more.",
+		R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
+end
+
 -- Also used by the results screen: what consumables were used and what each is worth.
 function R.ConsumablesTip(run)
 	GameTooltip:AddLine("Consumables used")
@@ -93,10 +98,34 @@ function R.ConsumablesTip(run)
 	if not any then
 		GameTooltip:AddLine("None yet.", 1, 1, 1)
 	else
-		GameTooltip:AddLine("Counted at what the auction house bot pays after the cut, or a vendor where the bot doesn't buy it.",
-			R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
+		priceNote()
 	end
 end
+
+function R.LootTip(run)
+	GameTooltip:AddLine("Loot")
+	local list, more = R.TopLoot(run)
+	for _, row in ipairs(list) do
+		local name, _, quality = GetItemInfo(row[1])
+		local r, g, b = J.QualityColor(quality or 1)
+		GameTooltip:AddDoubleLine((row[2] > 1 and (row[2] .. "x ") or "") .. (name or ("item " .. row[1])),
+			R.Money(row[3]) .. (row[4] and "" or " (vendor)"), r, g, b, 1, 1, 1)
+	end
+	if (more or 0) > 0 then GameTooltip:AddLine("and " .. more .. " more", 1, 1, 1) end
+	if #list == 0 then GameTooltip:AddLine("Nothing of value yet.", 1, 1, 1) else priceNote() end
+	GameTooltip:AddLine("Gear and other things that don't stack only count while they're in your bags and not soulbound.",
+		R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
+end
+
+local function plainTip(title, text)
+	return function ()
+		GameTooltip:AddLine(title)
+		GameTooltip:AddLine(text, 1, 1, 1, true)
+	end
+end
+R.CoinTip = plainTip("Coin", "Your share of the money looted. Everyone in range got the same.")
+R.RepairsTip = plainTip("Repairs", "What repairing the wear from this run costs, whether you've repaired yet or not.")
+R.ProfitTip = plainTip("Profit", "Coin and loot, less consumables and repairs.")
 
 function R.DeathsTip(run)
 	GameTooltip:AddLine("Deaths")
@@ -197,6 +226,9 @@ local function create()
 		if run.completedAt then
 			self.pace:SetText("Cleared")
 			self.pace:SetTextColor(unpack(R.GOOD))
+		elseif run.since and R.FinalDead(run) then
+			self.pace:SetText("Final boss down, " .. (total - dead) .. " left")
+			self.pace:SetTextColor(unpack(R.GOOD))
 		elseif not run.since then
 			self.pace:SetText("Paused")
 			self.pace:SetTextColor(unpack(R.MUTED))
@@ -280,10 +312,10 @@ local function create()
 		if run.xp > 0 or next(run.reputation) then
 			line("Experience", R.Number(run.xp), nil, R.GainsTip)
 		end
-		line("Coin", R.Money(costs.coin))
-		line("Vendor loot", R.Money(costs.vendor))
+		line("Coin", R.Money(costs.coin), nil, R.CoinTip)
+		line("Loot", R.Money(costs.loot), nil, R.LootTip)
 		line("Consumables used (" .. costs.count .. ")", R.Money(-costs.consumables), costs.consumables > 0 and R.BAD, R.ConsumablesTip)
-		line("Repairs so far", R.Money(-costs.repairs), costs.repairs > 0 and R.BAD)
+		line("Repairs so far", R.Money(-costs.repairs), costs.repairs > 0 and R.BAD, R.RepairsTip)
 
 		if #run.drops > 0 then
 			y = y - 7

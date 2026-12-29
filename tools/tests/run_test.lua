@@ -77,6 +77,9 @@ function CreateFrame(kind, name, parent, template)
 	end
 	return f
 end
+function CreateFont(name) return newFrame("Font", name) end
+function methods:GetFont() return "font", 10, "" end
+GameFontHighlightSmall = newFrame("Font")
 UIParent, WorldFrame, Minimap, MinimapCluster = newFrame("Frame"), newFrame("Frame"), newFrame("Frame"), newFrame("Frame")
 GameTooltip = newFrame("GameTooltip")
 local tip = {}
@@ -113,6 +116,8 @@ function UnitIsDeadOrGhost(u) return u == "player" and ghost end
 function UnitIsFeignDeath() return false end
 function UnitAffectingCombat() return fighting end
 function InCombatLockdown() return fighting end
+local leader = "Vex"
+function UnitIsPartyLeader(u) return (units[u] and units[u].name or u) == leader end
 function GetNumPartyMembers() return units.party1 and 4 or 0 end
 function GetNumRaidMembers() return inRaid end
 units.player = { guid = "0x01", name = "Vex", class = "ROGUE" }
@@ -126,20 +131,28 @@ local xp, xpMax = 100, 1000
 function UnitXP() return xp end function UnitXPMax() return xpMax end
 
 -- items: name, quality, vendor price, spell
-local ITEMS = { [100] = { "Blade", 3, 5000 }, [101] = { "Rag", 1, 7 }, [200] = { "Superior Healing Potion", 1, 50, "Healing Potion" },
+-- (fifth: how many stack)
+local ITEMS = { [100] = { "Blade", 3, 5000, nil, 1 }, [102] = { "Robe", 2, 40, nil, 1 }, [103] = { "Dust", 1, 0 }, [101] = { "Rag", 1, 7 }, [200] = { "Superior Healing Potion", 1, 50, "Healing Potion" },
 	[201] = { "Major Healing Potion", 1, 90, "Healing Potion" }, [202] = { "Conjured Bread", 1, 0, "Food" } }
 local bags = { [200] = 5, [201] = 2, [202] = 10 }
 local function id(x) return tonumber(x) or tonumber(tostring(x):match("item:(%d+)")) end
 function GetItemInfo(x)
 	local i = ITEMS[id(x)]
-	if i then return i[1], "|cff0070dd|Hitem:" .. id(x) .. ":0:0:0:0:0:0:0:0|h[" .. i[1] .. "]|h|r", i[2], 1, 1, "", "", 1, "", "tex", i[3] end
+	if i then return i[1], "|cff0070dd|Hitem:" .. id(x) .. ":0:0:0:0:0:0:0:0|h[" .. i[1] .. "]|h|r", i[2], 1, 1, "", "", i[5] or 20, "", "tex", i[3] end
 end
 local function link(x) return (select(2, GetItemInfo(x))) end
 function GetItemSpell(x) local i = ITEMS[id(x)] return i and i[4] end
 function GetItemCount(x) return bags[x] or 0 end
 function GetContainerNumSlots(b) return b == 0 and 16 or 0 end
 local looks = 0
-function GetContainerItemID(_, s) looks = looks + 1 return ({ 200, 201, 202 })[s] end
+function GetContainerItemID(_, s) looks = looks + 1 return ({ 200, 201, 202, bags[100] and 100, bags[102] and 102 })[s] end
+-- the tooltip: only the binding line matters
+local bound = {}
+JournalDungeonRecapTooltipTextLeft2 = newFrame("FontString")
+function methods:SetBagItem(b, s) local i = GetContainerItemID(b, s) JournalDungeonRecapTooltipTextLeft2.text = bound[i] and ITEM_SOULBOUND or "Head" end
+function methods:NumLines() return 2 end
+local helmet = "helmet"
+function GetInventoryItemLink(_, slot) return slot == 1 and helmet or nil end
 local repair = 0
 function methods:SetInventoryItem(_, slot) looks = looks + 1 return true, false, slot == 1 and repair or 0 end
 
@@ -166,12 +179,14 @@ function SendAddonMessage(prefix, message)
 		whisper("RAH", "KR:" .. req .. ":5:14")
 		local rows = {}
 		for item in f[3]:gmatch("%d+") do
-			rows[#rows + 1] = item .. ",0,0," .. (item == "200" and "1000,0,50,0,0,8,1200,950" or "0,0,90,0,0,0,0,0")
+			rows[#rows + 1] = item .. ",0,0," .. ((item == "200" and "1000,0,50,0,0,8,1200,950") or (item == "103" and "500,0,0,0,0,8,600,475")
+				or (item == "102" and "300,0,40,0,0,8,400,285") or "0,0,90,0,0,0,0,0")
 		end
 		whisper("RAH", "KD:" .. req .. ":" .. table.concat(rows, ";"))
 		whisper("RAH", "KE:" .. req)
 		return
 	end
+	if prefix == "JDRECAP" then return end
 	if cmd == "HELLO" then whisper(prefix, "HELLO:" .. req .. ":2:1:stamp:18")
 	elseif cmd == "H" then whisper(prefix, server.here and ("H:" .. req .. ":" .. server.here .. ":0") or ("ERR:" .. req .. ":none"))
 	elseif cmd == "D" then
@@ -240,7 +255,7 @@ run(6)
 
 local function npc(entry, n) return ("0xF130%06X%06X"):format(entry, n or 1) end
 local function log(event, from, fromName, to, toName, ...) fire("COMBAT_LOG_EVENT_UNFILTERED", 0, event, from, fromName, 0, to, toName, 0, ...) end
-local function enter(name, kind, here) place = { name, kind or "party", 1, "Normal", 5 } server.here = here fire("PLAYER_ENTERING_WORLD") run(3) end
+local function enter(name, kind, here) place = { name, kind or "party", 1, "", 5 } server.here = here fire("PLAYER_ENTERING_WORLD") run(3) end
 local function leave() place = { "Tanaris", "none", 1, "", 0 } server.here = nil fire("PLAYER_ENTERING_WORLD") run(4) end
 local function boss(name) for _, b in ipairs(R.run.bosses) do if b.name == name then return b end end end
 local function startFight() fighting = true fire("PLAYER_REGEN_DISABLED") end
@@ -252,6 +267,7 @@ print("a dungeon from start to finish")
 is(R.run, nil, "no run outside")
 enter("Zul'Farrak", "party", 1)
 is(R.run.name, "Zul'Farrak", "run started")
+is(R.run.difficulty, "Normal", "difficulty without a name from the game")
 is(#R.run.bosses, 5, "bosses and rare")
 is(boss("Chief Ukorz Sandscalp").final, true, "final by the list, not the last bit")
 is(boss("Zum'rah").final, nil, "last bit is not final here")
@@ -337,13 +353,18 @@ repair = 300 fire("UPDATE_INVENTORY_DURABILITY") run(3)
 repair = 0 fire("UPDATE_INVENTORY_DURABILITY") run(3)
 repair = 40 fire("UPDATE_INVENTORY_DURABILITY") run(3)
 is(R.run.repairs, 340, "repaired on the way")
+helmet = "worn helmet" repair = 700 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+is(R.run.repairs, 340, "another item's old wear isn't this run's")
+repair = 750 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+helmet = "helmet" repair = 40 fire("UPDATE_INVENTORY_DURABILITY") run(3)
+is(R.run.repairs, 390, "its new wear is")
 fire("CHAT_MSG_COMBAT_FACTION_CHANGE", FACTION_STANDING_INCREASED:format("Gadgetzan", 25))
 is(R.run.reputation.Gadgetzan, 25, "reputation")
 
 -- drops
 fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(101)))
 fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF_MULTIPLE:format(link(101), 3))
-is(R.run.vendor, 28, "vendor loot")
+is(R.Costs(R.run).loot, 28, "loot a vendor buys")
 is(#R.run.drops, 0, "common items aren't drops")
 fire("CHAT_MSG_LOOT", ("%s won: %s |cff818181(Need - %d)|r"):format("Mage", link(100), 77))
 fire("CHAT_MSG_LOOT", LOOT_ITEM:format("Mage", link(100)))
@@ -356,7 +377,27 @@ fire("CHAT_MSG_LOOT", LOOT_ROLL_WON:format("Hunt", link(100)))
 is(#R.run.drops, 1, "disenchanted, with detailed roll messages")
 fire("CHAT_MSG_LOOT", LOOT_ROLL_YOU_WON:format(link(100)))
 is(R.run.drops[2].name, "Vex", "yours")
-is(R.run.vendor, 5028, "yours counts for the vendor too")
+is(R.Costs(R.run).loot, 5028, "yours counts")
+bags[100] = 1
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 5028, "still in your bags")
+bound[100] = true
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 28, "put on: soulbound counts nothing")
+bags[100], bound[100] = nil, nil
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(103)))
+fire("CHAT_MSG_LOOT", LOOT_ITEM_SELF:format(link(102)))
+bags[102] = 1
+asked = server.sent
+fire("BAG_UPDATE", 0) run(12)
+is(server.sent, asked + 1, "new kinds are asked about together")
+is(R.Costs(R.run).loot, 28 + 475 + 285, "the bot's prices")
+is(R.TopLoot(R.run)[1][1], 103, "the most valuable first")
+-- a vendor's window: DragonUI sells the moment it opens
+fire("MERCHANT_SHOW") bags[102] = nil fire("BAG_UPDATE", 0) run(3) fire("MERCHANT_CLOSED") fire("MERCHANT_CLOSED") run(2)
+is(R.Costs(R.run).loot, 28 + 475 + 40, "sold: what the vendor paid")
+fire("BAG_UPDATE", 0) run(3)
+is(R.Costs(R.run).loot, 28 + 475 + 40, "and it stays so")
 fire("CHAT_MSG_LOOT", LOOT_ITEM:format("Hunt", link(100)))
 
 -- a wipe, then the kill
@@ -408,25 +449,43 @@ is(boss("Gahz'rilla").wipes, 1, "still there after a reload")
 -- the end, with a roll still open
 startFight()
 GetLootRollItemLink = function () return link(100) end
-fire("START_LOOT_ROLL", 7, 60000)
 log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
 server.killed = 6
-local at = R.run.completedAt
-is(at ~= nil, true, "final boss ends it")
+is(R.run.completedAt, nil, "bosses left: the clock runs on")
+is(R.FinalDead(R.run), true, "final boss down")
 JournalDungeonRecapNotice:Hide()
-stopFight() run(10)
+stopFight() run(30)
+is(JournalDungeonRecapNotice.shown, false, "no notice while bosses are left")
+leave()
+is(JournalDungeonRecapResults.shown, true, "results on leaving")
+is(R.run ~= nil, true, "but it can still go on")
+is(#R.db.history, 0, "not in the history yet")
+is(R.Record(R.run), "first", "a time already")
+enter("Zul'Farrak", "party", 1)
+JournalDungeonRecapResults:Hide()
+is(R.IsCleared(R.run), false, "carried on")
+log("UNIT_DIED", "0x0", nil, npc(7795), "Velratha")
+fire("START_LOOT_ROLL", 8, 60000)
+log("UNIT_DIED", "0x0", nil, npc(7271), "Zum'rah")
+server.killed = 15
+local at = R.run.completedAt
+is(at ~= nil, true, "every boss dead stops it")
+run(12)
 is(JournalDungeonRecapNotice.shown, false, "waits for the roll")
 fire("CHAT_MSG_LOOT", LOOT_ROLL_YOU_WON:format(link(100)))
 run(10)
 is(JournalDungeonRecapNotice.shown, true, "cleared notice")
 is(R.RunTime(R.run), at, "the clock has stopped")
-is(R.CountBosses(R.run), 2, "bosses skipped are fine")
+is(R.CountBosses(R.run), 4, "all of them")
 leave()
 is(R.run, nil, "over on leaving")
 is(#R.db.history, 1, "in the history")
 is(latest().completedAt, at, "cleared")
 is(JournalDungeonRecapResults.shown, true, "results opened")
-is(latest().record, true, "first clear")
+is(latest().record, "first", "first clear")
+is(R.Record(latest()), "first", "still the first afterwards")
+run(16)
+is(latest().costs ~= nil and latest().loot == nil, true, "settled")
 local list, party = R.Party(latest())
 for _, p in pairs(latest().players) do is(p.loot or p.awards or p.work, nil, "nothing extra is saved") end
 is(#list, 5, "five players")
@@ -453,27 +512,36 @@ enter("Zul'Farrak", "party", 1)
 is(#R.run.kills, 0, "a new copy is a new run")
 is(#R.db.history, 2, "the old one is kept")
 is(latest().unfinished, true, "as unfinished")
+run(20)
 log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
 server.killed = 4
-run(12) leave()
-is(latest().record and latest().best ~= nil, true, "new best time")
+run(12) leave() run(1900)
+is(latest().completedAt ~= nil, true, "over once you don't come back")
+is(latest().record, "first", "one boss isn't compared with four")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+log("UNIT_DIED", "0x0", nil, npc(7267), "Chief Ukorz Sandscalp")
+server.killed = 4
+leave() run(1900)
+is(latest().record, "best", "but with one boss")
+is(latest().best ~= nil, true, "the time to beat")
 
 -----------------------------------------
 print("reset, expiry, ending by hand")
 server.killed = 0
 enter("Zul'Farrak", "party", 1) run(200)
-fighting = true repair = 90 fire("UPDATE_INVENTORY_DURABILITY") run(1) fighting = false
+fighting = true repair = 90 fire("UPDATE_INVENTORY_DURABILITY") run(1) fighting = false repair = 90
 local worn = R.run
 leave()
 is(worn.repairs, 50, "wear of the last fight, when you leave straight after")
 fire("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:format("Zul'Farrak"))
 is(R.run, nil, "reset ends it")
-is(#R.db.history, 4, "kept: over three minutes")
+is(#R.db.history, 5, "kept: over three minutes")
 enter("Zul'Farrak", "party", 1) leave()
 JournalDungeonRecapResults:Hide()
 run(1900)
 is(R.run, nil, "over after half an hour outside")
-is(#R.db.history, 4, "too short to keep")
+is(#R.db.history, 5, "too short to keep")
 is(JournalDungeonRecapResults.shown, false, "no results for an unfinished run")
 enter("Zul'Farrak", "party", 1)
 R.EndRun()
@@ -496,10 +564,34 @@ log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
 is(R.run.completedAt ~= nil, true, "the Library is done")
 log("SWING_DAMAGE", "0x02", "Tank", npc(3983), "Vishas", 5, 0)
 is(R.run.completedAt, nil, "on into the Graveyard")
+is(R.FinalDead(R.run), true, "the Library still counts")
 log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
 log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
 is(R.run.completedAt ~= nil, true, "both done")
 run(12) leave()
+
+-----------------------------------------
+print("the leader ends it for everyone")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+R.EndRun()
+is(server.log[#server.log], "E:Zul'Farrak:party:1", "told the party")
+leave()
+enter("Zul'Farrak", "party", 1)
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Zul'Farrak:party:1", "PARTY", "Mage")
+is(R.run ~= nil, true, "not from just anyone")
+leader = "Mage"
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Molten Core:raid:1", "PARTY", "Mage")
+is(R.run ~= nil, true, "not for another place")
+fire("CHAT_MSG_ADDON", "JDRECAP", "E:Zul'Farrak:party:1", "PARTY", "Mage")
+is(R.run, nil, "ended by the leader")
+leave()
+enter("Zul'Farrak", "party", 1)
+asked = server.sent
+R.EndRun()
+for i = asked + 1, #server.log do is(server.log[i]:sub(1, 2) == "E:", false, "a member ends only their own") end
+leave()
+leader = "Vex"
 
 -----------------------------------------
 print("a fight with several creatures")
