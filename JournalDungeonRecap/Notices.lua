@@ -117,7 +117,9 @@ function Notices.WatchLoot(run)
 		if run.raid then
 			show(title, "Saved to your earlier runs when you leave.", "Open panel", R.ShowPanel, 15)
 		else
-			show(title, R.db.autoResults and "The full results open when you leave." or "The full results are ready.", "Show results",
+			local text = R.db.autoResults and "The full results open when you leave." or "The full results are ready."
+			if R.MoreWings(run) then text = "Going into another wing carries on this run." end
+			show(title, text, "Show results",
 				function () R.ShowResults(run) end, 20)
 		end
 	end)

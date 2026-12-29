@@ -7,6 +7,9 @@
 -- not every group stops there; leaving then shows the results, timed to the last kill, and the run
 -- is over once you don't come back. One left for good before the final boss is unfinished.
 --
+-- In a dungeon with wings those you've fought in or picked count (run.tracked), or all before that.
+-- Going into another one within RESUME carries on the same run.
+--
 -- R.run is the run being tracked. It lives in the character's saved variables, so a /reload keeps it.
 
 local R = JournalDungeonRecap
@@ -36,17 +39,17 @@ local function lastKill(run)
 	return latest
 end
 
--- Whether the final boss is dead: with several wings fought in, that of the last one.
+-- Whether the final boss is dead: with several wings that count, that of each.
 function R.FinalDead(run)
 	if #run.kills == 0 then return false end
-	local last
-	if run.wings then
-		for wing in pairs(run.tracked) do last = max(last or wing, wing) end
-	end
+	local any = false
 	for _, boss in ipairs(run.bosses) do
-		if boss.final and boss.killedAt and (not last or boss.wing == last) then return true end
+		if boss.final and R.InScope(run, boss) then
+			if not boss.killedAt then return false end
+			any = true
+		end
 	end
-	return false
+	return any
 end
 
 -- Cleared: every boss dead, or left with the final one dead.
@@ -68,7 +71,7 @@ end
 -----------------------------------------
 -- bosses
 
--- Whether a boss counts for this run: in a dungeon with wings, those of the wings you've fought in.
+-- Whether a boss counts for this run: in a dungeon with wings, those of the wings that count.
 function R.InScope(run, boss)
 	return not boss.rare and (not run.wings or not next(run.tracked) or run.tracked[boss.wing] or false)
 end
@@ -82,6 +85,15 @@ function R.CountBosses(run)
 		end
 	end
 	return dead, total
+end
+
+-- Whether there are wings to go on into: bosses alive in those that don't count yet.
+function R.MoreWings(run)
+	if not run.wings then return false end
+	for _, boss in ipairs(run.bosses) do
+		if not boss.rare and not boss.killedAt and not R.InScope(run, boss) then return true end
+	end
+	return false
 end
 
 local byEntry, byName = {}, {}
@@ -142,6 +154,48 @@ local function markKilled(run, boss, at)
 	R.BossesChanged()
 end
 
+-- Whether every wing was picked.
+function R.IsFullClear(run)
+	if not run.wings then return false end
+	for _, boss in ipairs(run.bosses) do
+		if not boss.rare and not run.tracked[boss.wing] then return false end
+	end
+	return true
+end
+
+-- A wing you've killed or are fighting a boss in can't be left out.
+function R.WingFought(run, wing)
+	for _, kill in ipairs(run.kills) do
+		local boss = R.BossByKey(run, kill[1])
+		if boss and boss.wing == wing then return true end
+	end
+	for _, attempt in pairs(attempts) do
+		if attempt.boss.wing == wing then return true end
+	end
+	return false
+end
+
+function R.ToggleWing(run, wing)
+	if not run.tracked[wing] then
+		run.tracked[wing] = true
+	elseif not R.WingFought(run, wing) then
+		run.tracked[wing] = nil
+	end
+	checkComplete(run)
+	R.BossesChanged()
+end
+
+function R.ToggleFullClear(run)
+	local full = R.IsFullClear(run)
+	for _, boss in ipairs(run.bosses) do
+		if not boss.rare then
+			run.tracked[boss.wing] = (not full or R.WingFought(run, boss.wing)) or nil
+		end
+	end
+	checkComplete(run)
+	R.BossesChanged()
+end
+
 function R.BossByKey(run, key)
 	for _, boss in ipairs(run.bosses) do
 		if boss.key == key then return boss end
@@ -187,7 +241,7 @@ local function buildBosses(run, inst, variant, list)
 		return a.key < b.key
 	end)
 	run.wings = nil
-	if #inst.wings > 1 then
+	if #inst.wings > 1 and not R.WHOLE[inst.map] then
 		run.wings = {}
 		for _, wing in ipairs(inst.wings) do run.wings[wing.index] = wing.name end
 	end
@@ -440,7 +494,9 @@ end
 
 local function resumeRun(run)
 	run.since = time()
-	run.leftAt, run.loaded = nil, nil
+	-- Back in after clearing a wing: the clock runs again. A kill stops it, or leaving without one.
+	if run.left then run.completedAt, run.announced = nil, nil end
+	run.leftAt, run.loaded, run.left = nil, nil, nil
 	track(run)
 	indexBosses(run)
 	J.After(1, function () loadBosses(run, true) end)
@@ -460,7 +516,7 @@ local function store(run)
 	run.completedAt = R.IsCleared(run) and R.RunTime(run) or nil
 	run.level2 = UnitLevel("player")
 	run.date = date("%d %b %Y %H:%M")
-	run.since, run.leftAt, run.loaded, run.announced = nil, nil, nil, nil
+	run.since, run.leftAt, run.loaded, run.announced, run.left = nil, nil, nil, nil, nil
 	run.stored = true
 	table.insert(R.db.history, 1, run)
 	while #R.db.history > R.HISTORY_LIMIT do table.remove(R.db.history) end
@@ -562,9 +618,10 @@ local function whereAmI()
 	if leaving then
 		R.FinishLoot()
 		pause(run)
+		run.left = true
 		stopTracking()
 	end
-	if run.completedAt then
+	if run.completedAt and not R.MoreWings(run) then
 		R.CloseRun()
 	else
 		-- Which of its kills the server has too: that's how a new copy is told from this one on coming back.

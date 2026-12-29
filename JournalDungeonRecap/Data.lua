@@ -11,6 +11,10 @@ local FINAL = { 639, 18373, 18344, 18473, 18708, 29311, 29120, 4829, 9018, 9019,
 	31134, 2748, 28923, 27978, 23954, 26861, 3654, 7267, 22917, 11583, 17968, 21212, 34564, 19044, 17257, 15690, 11502,
 	15990, 10184, 15727, 15339, 25315, 19622, 28859, 28860, 32871, 23863, 14834, 36502, 36658, 36954 }
 
+-- One dungeon from end to end, though the Dungeon Finder splits it into wings: Blackrock Depths and
+-- Maraudon, by map.
+R.WHOLE = { [230] = true, [349] = true }
+
 -- One encounter, several creatures: any of them starts the fight, and no single death ends it, so
 -- the server is asked.
 local GROUPS = {

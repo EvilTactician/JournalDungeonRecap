@@ -38,22 +38,30 @@ local function bossRow()
 	row.name:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
 	row.name:SetHeight(12)
 	row:SetScript("OnClick", function (self)
-		-- A wing's heading: only that wing from now on.
-		if self.wing and R.run then
-			R.run.tracked[self.wing] = true
-			R.BossesChanged()
-			panel:Refresh()
-		end
+		if not self.action or not R.run then return end
+		self.action(R.run, self.wing)
+		panel:Refresh()
 	end)
 	row:SetScript("OnEnter", function (self)
-		if not self.wing then return end
+		if not self.action or not R.run then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(self.name:GetText())
-		GameTooltip:AddLine("Click to track only this wing. It also happens by itself with the first boss you fight.", 1, 1, 1, true)
+		GameTooltip:AddLine(self.tip(R.run, self.wing), 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	return row
+end
+
+local function wingTip(run, wing)
+	if not run.tracked[wing] then return "Click to count this wing. Fighting one of its bosses does it too." end
+	if R.WingFought(run, wing) then return "This wing counts: you've fought here." end
+	return "Click to leave this wing out."
+end
+
+local function fullTip(run)
+	return R.IsFullClear(run) and "Every wing counts. Click to count only the ones you've fought in."
+		or "Click to count every wing. The results open once you've done them all."
 end
 
 local function lineRow()
@@ -169,8 +177,14 @@ local function create()
 	panel.clock:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -30)
 	panel.pace = R.Label(panel, nil, R.MUTED, "RIGHT")
 	panel.pace:SetPoint("TOPRIGHT", panel.clock, "BOTTOMRIGHT", 0, -2)
-	panel.heading = R.Label(panel, nil, R.MUTED, "RIGHT")
-	panel.heading:SetText("Wipes")
+	-- A raid's columns.
+	panel.headings = {}
+	for i, heading in ipairs({ { "Boss", "TOPLEFT", PAD + 2 }, { "Wipes", "TOPRIGHT", -PAD - 62 }, { "Killed at", "TOPRIGHT", -PAD - 3 } }) do
+		local label = R.Label(panel, nil, R.MUTED, i > 1 and "RIGHT" or nil)
+		label:SetPoint(heading[2], panel, heading[2], heading[3], -64)
+		label:SetText(heading[1])
+		panel.headings[i] = label
+	end
 	panel.message = R.Label(panel, nil, R.MUTED)
 	panel.message:SetWidth(WIDTH - 2 * PAD)
 
@@ -194,7 +208,7 @@ local function create()
 		self.serial = R.serial
 		self.rows:Reset()
 		self.lines:Reset()
-		self.heading:Hide()
+		for _, heading in ipairs(self.headings) do heading:Hide() end
 		self.message:Hide()
 		local run = R.run
 		local y = -66
@@ -227,7 +241,7 @@ local function create()
 			self.pace:SetText("Cleared")
 			self.pace:SetTextColor(unpack(R.GOOD))
 		elseif run.since and R.FinalDead(run) then
-			self.pace:SetText("Final boss down, " .. (total - dead) .. " left")
+			self.pace:SetText(dead < total and ("Final boss down, " .. (total - dead) .. " left") or "Cleared so far")
 			self.pace:SetTextColor(unpack(R.GOOD))
 		elseif not run.since then
 			self.pace:SetText("Paused")
@@ -246,32 +260,51 @@ local function create()
 			self.message:Show()
 			y = y - 22
 		elseif run.raid then
-			self.heading:ClearAllPoints()
-			self.heading:SetPoint("TOPRIGHT", self, "TOPRIGHT", -PAD - 62, y + 2)
-			self.heading:Show()
+			for _, heading in ipairs(self.headings) do heading:Show() end
 			y = y - 13
 		end
 
+		-- Something to click: a wing, or the full clear.
+		local function choice(text, note, color, action, tip, wing)
+			local row = self.rows:Get()
+			place(row, ROW)
+			row.action, row.tip, row.wing = action, tip, wing
+			row.glow:Hide()
+			row.box:Hide()
+			row.tick:Hide()
+			row.note:SetText(note)
+			row.note:SetTextColor(unpack(R.MUTED))
+			row.wipes:SetText("")
+			row.name:SetText(text)
+			row.name:SetWidth(158)
+			row.name:SetTextColor(unpack(color))
+			return row
+		end
+
 		local wing
-		local choosing = run.wings and not next(run.tracked)
+		if run.wings and #run.bosses > 0 then
+			local full = R.IsFullClear(run)
+			local row = choice("Full clear", "", full and R.GOLD or R.MUTED, R.ToggleFullClear, fullTip)
+			row.box:Show()
+			if full then row.tick:Show() end
+		end
 		for _, boss in ipairs(run.bosses) do
-			if R.InScope(run, boss) or (boss.rare and boss.killedAt) then
-				if choosing and not boss.rare and boss.wing ~= wing then
-					wing = boss.wing
-					local row = self.rows:Get()
-					place(row, ROW)
-					row.wing = wing
-					row.glow:Hide()
-					row.box:Hide()
-					row.tick:Hide()
-					row.note:SetText("")
-					row.wipes:SetText("")
-					row.name:SetText(run.wings[wing] or "")
-					row.name:SetTextColor(unpack(R.GOLD))
+			local counts = R.InScope(run, boss)
+			if run.wings and not boss.rare and boss.wing ~= wing then
+				wing = boss.wing
+				local down, all = 0, 0
+				for _, other in ipairs(run.bosses) do
+					if not other.rare and other.wing == wing then
+						all = all + 1
+						if other.killedAt then down = down + 1 end
+					end
 				end
+				choice(run.wings[wing] or "", down .. "/" .. all, counts and R.GOLD or R.MUTED, R.ToggleWing, wingTip, wing)
+			end
+			if counts or (boss.rare and boss.killedAt) then
 				local row = self.rows:Get()
 				place(row, ROW)
-				row.wing = nil
+				row.action = nil
 				local fighting = R.IsFighting(boss)
 				local note, color = "", R.MUTED
 				if boss.killedAt then

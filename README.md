@@ -1,10 +1,10 @@
-# Dungeon Recap 0.1.3
+# Dungeon Recap 0.1.4
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-0.1.3-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-0.1.4-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -21,8 +21,7 @@ A run starts by itself when you enter a dungeon or raid. A notice at the top of 
 on the minimap's edge shows how many bosses are down. Click either for the panel:
 
 - **Bosses**, ticked off as they die, with the time of each kill. Join a run halfway and the ones that are
-  already dead are ticked too. In a dungeon with wings, such as Scarlet Monastery, only the wing you're in counts,
-  from the first boss you fight.
+  already dead are ticked too. See [wings](#wings) for Scarlet Monastery, Dire Maul and Stratholme.
 - **Time**, and how far ahead of or behind your best run you are. It pauses while you're outside, but not on a corpse run.
 - **Wipes** per boss: a boss fight in which someone died and the boss didn't.
 - **Deaths**, with what killed whom in the tooltip.
@@ -30,6 +29,18 @@ on the minimap's edge shows how many bosses are down. Click either for the panel
   wear on your gear, repaired or not.
 - **Drops**, rare and better, and who got them.
 - **Experience and reputation**.
+
+### Wings
+
+Scarlet Monastery, Dire Maul and Stratholme have wings with their own entrances. The panel lists them all; from the
+first boss you fight, only that boss's wing counts.
+
+- Click a wing to count it too, or to leave it out again. Fighting one of its bosses also adds it.
+- Tick **Full clear** to count every wing. The results then open once they're all done.
+- Cleared a wing? The results open when you leave, and going into another wing within half an hour carries on
+  the same run. To keep them apart, end the run first.
+
+Blackrock Depths and Maraudon are one list, as you walk through them in one go.
 
 ## The results
 
@@ -76,6 +87,8 @@ Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
 
 ## Good to know
 
+- The run you're in is at the top of your earlier runs, as in progress or paused. An unfinished one of under three
+  minutes, without a kill or a wipe, isn't kept.
 - An unfinished run carries on if you're back within half an hour. After that, or once the dungeon is reset, it goes to
   your earlier runs as unfinished. The party breaking up doesn't end a run by itself.
 - Loot counts when you receive it, so it doesn't matter if it goes to a reagent bank. Things that don't stack, such as gear,

@@ -1,4 +1,5 @@
 -- Earlier runs: the last hundred, newest first, across your characters. Click a dungeon for its results.
+-- The run you're in is on top.
 
 local R = JournalDungeonRecap
 local J = Journal
@@ -75,27 +76,47 @@ local function create()
 	window.scroll:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -30, 12)
 	window.empty = R.Label(window, nil, R.MUTED)
 	window.empty:SetPoint("CENTER", window, "CENTER")
-	window.empty:SetText("Nothing yet. Runs are kept here once you leave the dungeon or raid.")
+	window.empty:SetText("Nothing yet. Runs are listed here from the moment you enter a dungeon or raid.")
 	window.rows = J.CreatePool(createRow)
+
+	local function fill(row)
+		local run = row.run
+		local dead, total = R.CountBosses(run)
+		local current = run == R.run
+		local values = { run.name, R.Clock(R.RunTime(run)), dead .. " of " .. total, run.wipes, run.who,
+			current and (run.since and "In progress" or "Paused") or (run.date or ""):sub(1, 11) }
+		local color = current and R.GOLD or run.unfinished and R.MUTED or R.TEXT
+		for n, cell in ipairs(row.cells) do
+			cell:SetText(values[n])
+			cell:SetTextColor(unpack(color))
+		end
+	end
+
+	-- The current run's row keeps up while the window is open.
+	local wait = 0
+	window:SetScript("OnUpdate", function (self, elapsed)
+		wait = wait - elapsed
+		if wait > 0 then return end
+		wait = 1
+		if self.current ~= R.run or self.latest ~= R.db.history[1] then
+			self:Refresh()
+		elseif R.run then
+			fill(self.top)
+		end
+	end)
 
 	function window:Refresh()
 		self.rows:Reset()
-		-- One left with the final boss dead can still go on, but belongs here.
-		local list = {}
-		if R.run and R.IsCleared(R.run) then list[1] = R.run end
+		self.current, self.latest, self.top = R.run, R.db.history[1], nil
+		local list = { R.run }
 		for _, run in ipairs(R.db.history) do list[#list + 1] = run end
 		for i, run in ipairs(list) do
 			local row = self.rows:Get()
 			row.run = run
 			row:SetPoint("TOPLEFT", self.scroll.content, "TOPLEFT", 0, -(i - 1) * ROW)
 			row:SetPoint("RIGHT", self.scroll.content, "RIGHT")
-			local dead, total = R.CountBosses(run)
-			local values = { run.name, R.Clock(R.RunTime(run)), dead .. " of " .. total, run.wipes, run.who, (run.date or ""):sub(1, 11) }
-			local color = run.unfinished and R.MUTED or R.TEXT
-			for n, cell in ipairs(row.cells) do
-				cell:SetText(values[n])
-				cell:SetTextColor(unpack(color))
-			end
+			self.top = self.top or row
+			fill(row)
 		end
 		if #list == 0 then self.empty:Show() else self.empty:Hide() end
 		self.scroll:SetContentHeight(#list * ROW)

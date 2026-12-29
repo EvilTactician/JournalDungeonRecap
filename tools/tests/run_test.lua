@@ -209,11 +209,11 @@ function SendChatMessage(m, c) said[#said + 1] = c .. " " .. m end
 server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,Normal"
 	.. ";I,2,189,0,0,30,45,38,18,Scarlet Monastery,Tirisfal;W,2,0,18,30,40,Graveyard,34;W,2,1,165,33,43,Library,37;V,2,0,0,0,5,0,0,Normal"
 	.. ";I,3,409,1,0,60,60,60,48,Molten Core,Blackrock;V,3,0,0,0,40,0,0,40 Player"
-	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;V,4,0,0,0,5,0,0,Normal"
+	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
 server.bosses["1"] = "0,0,7795,0,1,Velratha;1,0,7273,0,1,Gahz'rilla;2,0,7267,0,1,Chief Ukorz Sandscalp;3,0,7271,0,1,Zum'rah;100,255,10080,1,1,Sandarr"
 server.bosses["2"] = "0,0,3983,0,1,Vishas;1,0,4543,0,1,Bloodmage Thalnos;2,1,3974,0,1,Loksey;3,1,6487,0,1,Arcanist Doan"
 server.bosses["3"] = "0,0,12118,0,1,Lucifron;1,0,11502,0,1,Ragnaros"
-server.bosses["4"] = "0,0,9035,0,1,The Seven;1,0,9019,0,1,Emperor Dagran Thaurissan"
+server.bosses["4"] = "0,0,9018,0,1,High Interrogator Gerstahn;1,1,9035,0,1,The Seven;2,1,9019,0,1,Emperor Dagran Thaurissan"
 
 -----------------------------------------
 
@@ -564,11 +564,82 @@ log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
 is(R.run.completedAt ~= nil, true, "the Library is done")
 log("SWING_DAMAGE", "0x02", "Tank", npc(3983), "Vishas", 5, 0)
 is(R.run.completedAt, nil, "on into the Graveyard")
-is(R.FinalDead(R.run), true, "the Library still counts")
+is(R.FinalDead(R.run), false, "both have to be done")
 log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
 log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
 is(R.run.completedAt ~= nil, true, "both done")
+server.killed = 15
+local saved = #R.db.history
 run(12) leave()
+is(R.run, nil, "no wing left to go into: over")
+is(#R.db.history, saved + 1, "one run")
+
+-- wing by wing, going outside in between
+server.killed = 0
+JournalDungeonRecapResults:Hide()
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+local library = R.run.completedAt
+fire("PLAYER_LOGOUT") R.run = nil fire("PLAYER_ENTERING_WORLD") run(3)
+is(R.run.completedAt, library, "a reload doesn't start the clock again")
+run(12) leave()
+is(JournalDungeonRecapResults.shown, true, "results of the wing")
+is(R.run ~= nil and R.IsCleared(R.run), true, "cleared, and can go on")
+is(R.RunTime(R.run), library, "timed to the last kill")
+R.ShowHistory()
+is(#R.db.history, saved + 1, "not saved yet")
+local merged = R.run
+enter("Scarlet Monastery", "party", 2)
+is(R.run, merged, "another wing: the same run")
+run(30)
+is(R.RunTime(R.run) > library, true, "the clock runs again")
+leave()
+is(R.RunTime(R.run), library, "nothing killed there: as it was")
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
+is(R.IsCleared(R.run), false, "halfway the next")
+log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
+server.killed = 15
+run(12) leave()
+is(#R.db.history, saved + 2, "one entry")
+is(R.CountBosses(latest()), 4, "with both wings")
+
+-- a wing only, never coming back
+server.killed = 0
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+run(12) leave() run(1900)
+is(R.run, nil, "over after half an hour")
+is(latest().unfinished, nil, "cleared")
+is(select(2, R.CountBosses(latest())), 2, "one wing")
+
+-- picking wings
+server.killed = 0
+JournalDungeonRecapResults:Hide()
+enter("Scarlet Monastery", "party", 2)
+R.ToggleWing(R.run, 1)
+is(select(2, R.CountBosses(R.run)), 2, "picked")
+R.ToggleWing(R.run, 1)
+is(select(2, R.CountBosses(R.run)), 4, "and left out: all again")
+R.ToggleFullClear(R.run)
+is(R.IsFullClear(R.run), true, "full clear")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 12
+is(R.run.completedAt, nil, "one wing isn't all")
+run(12) leave()
+is(JournalDungeonRecapResults.shown, false, "no results halfway a full clear")
+R.ToggleFullClear(R.run)
+is(R.run.tracked[1], true, "a wing fought in stays")
+is(R.run.tracked[0], nil, "the other goes")
+is(R.IsCleared(R.run), true, "and then it's cleared")
+R.EndRun()
+is(R.run, nil, "ended outside")
+is(latest().unfinished, nil, "as cleared")
 
 -----------------------------------------
 print("the leader ends it for everyone")
@@ -597,12 +668,17 @@ leader = "Vex"
 print("a fight with several creatures")
 server.killed = 0
 enter("Blackrock Depths", "party", 4)
+is(R.run.wings, nil, "one dungeon, no wings")
+is(boss("Emperor Dagran Thaurissan").final, true, "one final boss")
+is(boss("High Interrogator Gerstahn").final, nil, "not the Prison's")
+log("UNIT_DIED", "0x0", nil, npc(9018), "High Interrogator Gerstahn")
+is(R.run.completedAt, nil, "the first boss doesn't clear it")
 startFight()
 log("SWING_DAMAGE", "0x02", "Tank", npc(9034), "Hate'rel", 5, 0)
 is(R.IsFighting(boss("The Seven")), true, "any of the seven")
 log("UNIT_DIED", "0x0", nil, npc(9035), "Anger'rel")
 is(boss("The Seven").killedAt, nil, "one of them isn't all")
-server.killed = 1
+server.killed = 3
 stopFight()
 is(boss("The Seven").killedAt ~= nil, true, "the server says so")
 leave()
@@ -629,7 +705,16 @@ is(latest().record, nil, "a run joined late sets no record")
 
 -----------------------------------------
 print("windows, menu and example")
+enter("Scarlet Monastery", "party", 2)
 R.ShowHistory() R.ShowPanel() run(2)
+local shows = {}
+for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+is(shows["In progress"], true, "the run you're in, in the list")
+is(shows["Full clear"] and shows["Graveyard"] and shows["Library"], true, "every wing in the panel")
+leave() run(2)
+shows = {}
+for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+is(shows["Paused"], true, "and paused outside")
 for _, f in ipairs(frames) do
 	if f.shown and f.scripts.OnEnter then pcall(function () end) f.scripts.OnEnter(f) end
 end
