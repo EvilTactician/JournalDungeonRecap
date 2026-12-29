@@ -1,1 +1,86 @@
-# JournalDungeonRecap
+# Dungeon Recap 0.1.0
+
+<div align="center">
+
+![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
+![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
+[![Version](https://img.shields.io/badge/Version-0.1.0-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+
+**A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
+results screen: everyone's numbers, drops and accolades.**
+
+</div>
+
+> [!NOTE]
+> This is an early version, still being tested.
+
+## During a run
+
+A run starts by itself when you enter a dungeon or raid. A notice at the top of the screen says so, and a button
+on the minimap's edge shows how many bosses are down. Click either for the panel:
+
+- **Bosses**, ticked off as they die, with the time of each kill. Join a run halfway and the ones that are
+  already dead are ticked too. In a dungeon with wings, such as Scarlet Monastery, only the wing you're in counts,
+  from the first boss you fight.
+- **Time**, and how far ahead of or behind your best run you are. It pauses while you're outside, but not on a corpse run.
+- **Wipes** per boss: a boss fight in which someone died and the boss didn't.
+- **Deaths**, with what killed whom in the tooltip.
+- **What it earns and costs you**: your share of the coin, the vendor value of what you looted, the consumables you
+  used and the wear on your gear.
+- **Drops**, rare and better, and who got them.
+- **Experience and reputation**.
+
+## The results
+
+Once the final boss is dead and the last roll is over, a notice says so, and the results open when you leave. Each of the
+five players has a column with their class, role, numbers, drops and one to three accolades, from **Big Numbers**
+to **Floor Inspector**.
+
+Raids get the panel and a place in your earlier runs, but no results screen.
+
+Your last 100 runs are kept, along with your best time for each dungeon and raid.
+
+## Requirements
+
+| | |
+|---|---|
+| [mod-forever-journal](https://github.com/EvilTactician/wow-mod-forever-journal) | **Required**, the server module and its Journal addon: the boss lists, and which bosses are dead. |
+| [mod-retail-ah](https://github.com/EvilTactician/wow-mod-retail-ah) with [mod-ah-bot-plus](https://github.com/EvilTactician/wow-mod-ah-bot-plus) | Optional. Consumables are counted at what the auction house bot would have paid you for them, after the auction house's cut. It needs the bot's `AuctionHouseBot.Seller.StablePrices`. Otherwise they're counted at their vendor price. |
+| [DragonUI](https://github.com/EvilTactician/wow-addon-DragonUI) 3.3.3 | Optional. Role icons like the ones on its party frames, and the minimap button hides in farm mode. |
+
+There's no server module of its own.
+
+## Installation
+
+Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
+
+## Commands
+
+| Command | |
+|---|---|
+| `/recap` | Shows or hides the panel. |
+| `/recap results` | The results so far, or of your latest dungeon. |
+| `/recap history` | Your earlier runs. |
+| `/recap end` | Ends the run you're in, for when you stop before the final boss. |
+| `/recap options` | The options, also under Interface > AddOns. |
+| `/recap example` | The results screen with made-up numbers. |
+
+## Good to know
+
+- An unfinished run carries on if you're back within half an hour. After that, or once the dungeon is reset, it goes to
+  your earlier runs as unfinished.
+- The numbers come from the combat log, which reaches about 170 yards in a dungeon.
+- Damage absorbed by a shield, such as Power Word: Shield, isn't in the 3.3.5a combat log as healing, so it isn't counted.
+- Ammunition and spell reagents aren't counted as consumables.
+- **Traffic:** one or two small requests when you enter, one after a boss fight that ends without a kill in sight, one when
+  you leave an unfinished run, and one for the price of each new kind of consumable. Outside dungeons and raids it does nothing.
+
+## Development
+
+`lua5.1 tools/tests/run_test.lua <Journal addon folder> <GlobalStrings.lua>` plays runs through the addon with a faked game and server.
+`tools/potions.py` makes `Potions.lua` from AzerothCore's `item_template`.
+
+## Credits
+
+- **EvilTactician** - author

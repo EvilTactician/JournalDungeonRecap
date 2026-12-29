@@ -1,0 +1,322 @@
+-- The panel during a run: the clock, the bosses ticked off, wipes, money and the latest drops.
+-- Redrawn only while it's open: the clock once a second, the rest when something has changed.
+
+local R = JournalDungeonRecap
+local J = Journal
+
+local WIDTH, PAD, ROW = 270, 12, 19
+local DROPS = 4
+
+local panel
+
+-----------------------------------------
+-- rows
+
+local function bossRow()
+	local row = CreateFrame("Button", nil, panel)
+	row:SetHeight(ROW)
+	row.glow = row:CreateTexture(nil, "BACKGROUND")
+	row.glow:SetAllPoints(row)
+	row.glow:SetTexture(0.32, 0.10, 0.07, 0.9)
+	row.line = row:CreateTexture(nil, "BORDER")
+	row.line:SetPoint("TOPLEFT", row, "TOPLEFT")
+	row.line:SetPoint("TOPRIGHT", row, "TOPRIGHT")
+	row.line:SetHeight(1)
+	row.line:SetTexture(0.36, 0.28, 0.18, 0.6)
+	row.box = row:CreateTexture(nil, "ARTWORK")
+	row.box:SetSize(17, 17)
+	row.box:SetPoint("LEFT", row, "LEFT", 1, 0)
+	row.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
+	row.tick = row:CreateTexture(nil, "OVERLAY")
+	row.tick:SetAllPoints(row.box)
+	row.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	row.note = R.Label(row, nil, R.MUTED, "RIGHT")
+	row.note:SetPoint("RIGHT", row, "RIGHT", -3, 0)
+	row.wipes = R.Label(row, nil, R.MUTED, "RIGHT")
+	row.wipes:SetPoint("RIGHT", row, "RIGHT", -62, 0)
+	row.name = R.Label(row)
+	row.name:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
+	row.name:SetHeight(12)
+	row:SetScript("OnClick", function (self)
+		-- A wing's heading: only that wing from now on.
+		if self.wing and R.run then
+			R.run.tracked[self.wing] = true
+			R.Changed()
+			panel:Refresh()
+		end
+	end)
+	row:SetScript("OnEnter", function (self)
+		if not self.wing then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(self.name:GetText())
+		GameTooltip:AddLine("Click to track only this wing. It also happens by itself with the first boss you fight.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	return row
+end
+
+local function lineRow()
+	local row = CreateFrame("Button", nil, panel)
+	row:SetHeight(15)
+	row.right = R.Label(row, nil, R.TEXT, "RIGHT")
+	row.right:SetPoint("RIGHT", row, "RIGHT")
+	row.left = R.Label(row, nil, R.MUTED)
+	row.left:SetPoint("LEFT", row, "LEFT")
+	row.left:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
+	row.left:SetHeight(12)
+	row:SetScript("OnEnter", function (self)
+		if self.link then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetHyperlink(self.link:match("item:[%-%d:]+"))
+			GameTooltip:Show()
+		elseif self.tip then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			self.tip()
+			GameTooltip:Show()
+		end
+	end)
+	row:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	return row
+end
+
+-- Also used by the results screen: what consumables were used and what each is worth.
+function R.ConsumablesTip(run)
+	GameTooltip:AddLine("Consumables used")
+	local any = false
+	for item, count in pairs(run.used) do
+		any = true
+		local price, fromBot = R.Price(item)
+		GameTooltip:AddDoubleLine(count .. "x " .. (GetItemInfo(item) or ("item " .. item)),
+			R.Money(price * count) .. (fromBot and "" or " (vendor)"), 1, 1, 1, 1, 1, 1)
+	end
+	if not any then
+		GameTooltip:AddLine("None yet.", 1, 1, 1)
+	else
+		GameTooltip:AddLine("Counted at what the auction house bot pays after the cut, or a vendor where the bot doesn't buy it.",
+			R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
+	end
+end
+
+function R.DeathsTip(run)
+	GameTooltip:AddLine("Deaths")
+	if #run.fallen == 0 then
+		GameTooltip:AddLine(run.deaths == 0 and "None." or R.Plural(run.deaths, "death", "deaths"), 1, 1, 1)
+	end
+	for i = max(1, #run.fallen - 14), #run.fallen do
+		local death = run.fallen[i]
+		local cause = death[3] and (death[3] .. (death[4] and (", " .. death[4]) or "")) or death[4] or "?"
+		GameTooltip:AddDoubleLine(R.Clock(death[1]) .. "  " .. (death[2] or "?"), cause, 1, 1, 1, unpack(R.BAD))
+	end
+end
+
+function R.GainsTip(run)
+	GameTooltip:AddLine("Experience and reputation")
+	GameTooltip:AddDoubleLine("Experience", R.Number(run.xp), 1, 1, 1, 1, 1, 1)
+	for faction, gained in pairs(run.reputation) do
+		GameTooltip:AddDoubleLine(faction, "+" .. gained, 1, 1, 1, 1, 1, 1)
+	end
+end
+
+-----------------------------------------
+
+local function create()
+	panel = CreateFrame("Frame", "JournalDungeonRecapPanel", UIParent)
+	panel:SetWidth(WIDTH)
+	panel:SetHeight(200)
+	panel:SetFrameStrata("MEDIUM")
+	panel:Hide()
+	R.Box(panel)
+	R.Movable(panel, "panel", "RIGHT", -60, 40)
+	R.CloseButton(panel)
+
+	panel.title = R.Label(panel, "GameFontNormalLarge", R.GOLD)
+	panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -11)
+	panel.title:SetWidth(WIDTH - 2 * PAD - 20)
+	panel.title:SetHeight(16)
+	panel.count = R.Label(panel, nil, R.MUTED)
+	panel.count:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -5)
+	panel.clock = R.Label(panel, "GameFontHighlightLarge", nil, "RIGHT")
+	panel.clock:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -30)
+	panel.pace = R.Label(panel, nil, R.MUTED, "RIGHT")
+	panel.pace:SetPoint("TOPRIGHT", panel.clock, "BOTTOMRIGHT", 0, -2)
+	panel.heading = R.Label(panel, nil, R.MUTED, "RIGHT")
+	panel.heading:SetText("Wipes")
+	panel.message = R.Label(panel, nil, R.MUTED)
+	panel.message:SetWidth(WIDTH - 2 * PAD)
+
+	panel.rows = J.CreatePool(bossRow)
+	panel.lines = J.CreatePool(lineRow)
+
+	local wait = 0
+	panel:SetScript("OnUpdate", function (self, elapsed)
+		wait = wait - elapsed
+		if wait > 0 then return end
+		wait = 1
+		if self.serial ~= R.serial then self:Refresh() else self:Tick() end
+	end)
+	panel:SetScript("OnShow", function (self) self:Refresh() end)
+
+	function panel:Tick()
+		if R.run then self.clock:SetText(R.Clock(R.RunTime(R.run))) end
+	end
+
+	function panel:Refresh()
+		self.serial = R.serial
+		self.rows:Reset()
+		self.lines:Reset()
+		self.heading:Hide()
+		self.message:Hide()
+		local run = R.run
+		local y = -66
+
+		local function place(row, height)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, y)
+			row:SetPoint("TOPRIGHT", self, "TOPRIGHT", -PAD, y)
+			y = y - height
+		end
+
+		if not run then
+			self.title:SetText(R.title)
+			self.count:SetText("")
+			self.clock:SetText("")
+			self.pace:SetText("")
+			self.message:SetText("No run at the moment. It starts by itself when you enter a dungeon or raid.")
+			self.message:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, -36)
+			self.message:Show()
+			self:SetHeight(76)
+			return
+		end
+
+		local dead, total = R.CountBosses(run)
+		self.title:SetText(run.name)
+		self.count:SetText(total > 0 and (dead .. " of " .. total .. " bosses down") or "")
+		self:Tick()
+		local behind = R.AgainstBest(run)
+		if run.completedAt then
+			self.pace:SetText("Cleared")
+			self.pace:SetTextColor(unpack(R.GOOD))
+		elseif not run.since then
+			self.pace:SetText("Paused")
+			self.pace:SetTextColor(unpack(R.MUTED))
+		elseif behind then
+			self.pace:SetText(behind == 0 and "level with your best"
+				or R.Clock(math.abs(behind)) .. (behind > 0 and " behind your best" or " ahead of your best"))
+			self.pace:SetTextColor(unpack(behind > 0 and R.BAD or R.GOOD))
+		else
+			self.pace:SetText("")
+		end
+
+		if #run.bosses == 0 then
+			self.message:SetText(J.serverReady and "Fetching the boss list..." or "The boss list needs the Journal's server module.")
+			self.message:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, y)
+			self.message:Show()
+			y = y - 22
+		elseif run.raid then
+			self.heading:ClearAllPoints()
+			self.heading:SetPoint("TOPRIGHT", self, "TOPRIGHT", -PAD - 62, y + 2)
+			self.heading:Show()
+			y = y - 13
+		end
+
+		local wing
+		local choosing = run.wings and not next(run.tracked)
+		for _, boss in ipairs(run.bosses) do
+			if R.InScope(run, boss) or (boss.rare and boss.killedAt) then
+				if choosing and not boss.rare and boss.wing ~= wing then
+					wing = boss.wing
+					local row = self.rows:Get()
+					place(row, ROW)
+					row.wing = wing
+					row.glow:Hide()
+					row.box:Hide()
+					row.tick:Hide()
+					row.note:SetText("")
+					row.wipes:SetText("")
+					row.name:SetText(run.wings[wing] or "")
+					row.name:SetTextColor(unpack(R.GOLD))
+				end
+				local row = self.rows:Get()
+				place(row, ROW)
+				row.wing = nil
+				local fighting = R.IsFighting(boss)
+				local note, color = "", R.MUTED
+				if boss.killedAt then
+					note = boss.killedAt < 0 and "Earlier" or R.Clock(boss.killedAt)
+				elseif fighting then
+					note, color = "Attempt " .. (boss.wipes + 1), R.BAD
+				elseif boss.wipes > 0 and not run.raid then
+					note, color = R.Plural(boss.wipes, "wipe", "wipes"), R.BAD
+				elseif boss.final then
+					note = "Final boss"
+				end
+				row.note:SetText(note)
+				row.note:SetTextColor(unpack(color))
+				row.wipes:SetText(run.raid and boss.wipes > 0 and boss.wipes or "")
+				row.wipes:SetTextColor(unpack(R.BAD))
+				row.name:SetText(boss.name .. (boss.rare and " (rare)" or ""))
+				row.name:SetWidth(run.raid and 140 or 158)
+				row.name:SetTextColor(unpack(boss.killedAt and R.MUTED or R.TEXT))
+				row.box:Show()
+				if boss.killedAt then row.tick:Show() else row.tick:Hide() end
+				if fighting then row.glow:Show() else row.glow:Hide() end
+			end
+		end
+
+		y = y - 8
+		local costs = R.Costs(run)
+		local function line(left, right, color, tip)
+			local row = self.lines:Get()
+			place(row, 15)
+			row.link, row.tip = nil, tip
+			row.left:SetText(left)
+			row.left:SetTextColor(unpack(R.MUTED))
+			row.right:SetText(right)
+			row.right:SetTextColor(unpack(color or R.TEXT))
+			return row
+		end
+		line("Wipes / deaths", run.wipes .. " / " .. run.deaths, (run.wipes > 0 or run.deaths > 0) and R.BAD, function () R.DeathsTip(run) end)
+		if run.xp > 0 or next(run.reputation) then
+			line("Experience", R.Number(run.xp), nil, function () R.GainsTip(run) end)
+		end
+		line("Coin", R.Money(costs.coin))
+		line("Vendor loot", R.Money(costs.vendor))
+		line("Consumables used (" .. costs.count .. ")", R.Money(-costs.consumables), costs.consumables > 0 and R.BAD,
+			function () R.ConsumablesTip(run) end)
+		line("Repairs so far", R.Money(-costs.repairs), costs.repairs > 0 and R.BAD)
+
+		if #run.drops > 0 then
+			y = y - 7
+			line("Latest drops", "")
+			for i = #run.drops, max(1, #run.drops - DROPS + 1), -1 do
+				local drop = run.drops[i]
+				local row = line(drop.link:gsub("[%[%]]", "") .. (drop.count and (" x" .. drop.count) or ""),
+					drop.name == run.who and "You" or drop.name)
+				row.link = drop.link
+			end
+		end
+		self:SetHeight(-y + PAD)
+	end
+end
+
+function R.ShowPanel()
+	if not panel then create() end
+	panel:SetScale(R.db.scale)
+	panel:Show()
+end
+
+function R.TogglePanel()
+	if panel and panel:IsShown() then panel:Hide() else R.ShowPanel() end
+end
+
+function R.PanelShown()
+	return panel and panel:IsShown()
+end
+
+-- From the options.
+function R.ApplyPanel(reset)
+	if not panel then return end
+	panel:SetScale(R.db.scale)
+	if reset then panel:Place() end
+end
