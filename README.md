@@ -17,6 +17,8 @@ results screen: everyone's numbers, drops and accolades.**
 
 ## Screenshots
 
+*These are temporary screenshots, taken during user acceptance testing (UAT) of earlier versions. Proper ones will replace them down the line.*
+
 <img alt="The results screen" src="Screenshots/Results.png" />
 <details>
 <summary>Click for more screenshots</summary>
