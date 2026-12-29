@@ -128,8 +128,8 @@ function R.ResetMinimapButton()
 	R.UpdateMinimapButton()
 end
 
-local changed = R.Changed
-function R.Changed()
-	changed()
+-- A boss died, or which bosses count has changed.
+function R.BossesChanged()
+	R.Changed()
 	R.UpdateMinimapButton()
 end

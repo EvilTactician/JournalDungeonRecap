@@ -80,9 +80,13 @@ R.OnRun("PLAYER_REGEN_ENABLED", membersSoon)
 local function findBoss(guid, name)
 	local kind = guid:sub(1, 5)
 	local boss = (kind == "0xF13" or kind == "0xF15") and R.FindBoss(tonumber(guid:sub(7, 12), 16), name) or false
-	-- Before the list has come there's nothing to remember.
-	if R.run.loaded then bossOf[guid] = boss end
+	bossOf[guid] = boss
 	return boss
+end
+
+-- The boss list has come or changed.
+function R.ForgetCreatures()
+	wipe(bossOf)
 end
 
 -- A hit between the group and a creature.

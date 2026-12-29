@@ -51,12 +51,15 @@ local CONSOLATION = {
 }
 
 -- The players to show, five at most: tank, healer, then damage, the busiest first. Each gets
--- loot (its drops) and awards ({ name, why }).
+-- loot (its drops) and awards ({ name, why }), on a view of the player's record: the record itself
+-- is saved, and shouldn't carry them.
 function R.Party(run)
 	local list, party = {}, { drops = 0, deaths = 0 }
 	for _, player in pairs(run.players) do
-		player.work = player.damage + player.healing + player.taken
-		if player.name then list[#list + 1] = player end
+		if player.name then
+			list[#list + 1] = setmetatable({ loot = {}, awards = {}, work = player.damage + player.healing + player.taken },
+				{ __index = player })
+		end
 	end
 	table.sort(list, function (a, b)
 		if a.work ~= b.work then return a.work > b.work end
@@ -65,7 +68,6 @@ function R.Party(run)
 	while #list > 5 do table.remove(list) end
 
 	for _, player in ipairs(list) do
-		player.loot, player.awards = {}, {}
 		for _, drop in ipairs(run.drops) do
 			if drop.name == player.name then table.insert(player.loot, drop) end
 		end

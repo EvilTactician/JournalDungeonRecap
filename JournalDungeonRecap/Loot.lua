@@ -19,8 +19,9 @@ local function reader(message)
 	end)
 	pattern = "^" .. pattern .. "$"
 	return function (text)
+		-- Most messages match none of these: nothing is made for those.
+		if not text:find(pattern) then return nil end
 		local found = { text:match(pattern) }
-		if not found[1] then return nil end
 		local args = {}
 		for i = 1, count do args[order[i]] = found[i] end
 		return args
@@ -147,6 +148,32 @@ R.OnRun("CHAT_MSG_MONEY", function (message)
 end)
 
 -----------------------------------------
+-- Looking through the bags and at the gear is the heaviest thing here, so it's never done in
+-- combat: a second after the last change, or after the fight.
+
+local look = {}               -- "bags" and "gear" -> what looks
+local due = {}                -- the ones with something new to see
+
+local function lookNow()
+	if InCombatLockdown() then return end
+	for what in pairs(look) do
+		if due[what] then
+			due[what] = nil
+			look[what]()
+		end
+	end
+end
+
+local function lookSoon(what)
+	due[what] = true
+	if not InCombatLockdown() then J.Debounce("recaplook", 1, lookNow) end
+end
+
+R.OnRun("PLAYER_REGEN_ENABLED", function ()
+	if next(due) then J.Debounce("recaplook", 1, lookNow) end
+end)
+
+-----------------------------------------
 -- consumables: an item you had whose spell you cast, and there's one less of it
 
 local spellOf = {}            -- item -> its spell's name, or false
@@ -154,7 +181,8 @@ local carried = {}            -- item -> how many, at the last look
 local carriedBy = {}          -- spell name -> { items }
 local checking = 0
 
-local function lookInBags()
+function look.bags()
+	-- Something is being used: countUsed looks again after it.
 	if checking > 0 then return end
 	wipe(carried)
 	wipe(carriedBy)
@@ -192,7 +220,7 @@ local function countUsed(items)
 			end
 		end
 	end
-	J.Debounce("recapbags", 1, lookInBags)
+	lookSoon("bags")
 end
 
 function R.ItemMaybeUsed(spell)
@@ -202,7 +230,7 @@ function R.ItemMaybeUsed(spell)
 	J.After(0.7, function () countUsed(items) end)
 end
 
-R.OnRun("BAG_UPDATE", function () J.Debounce("recapbags", 1, lookInBags) end)
+R.OnRun("BAG_UPDATE", function () lookSoon("bags") end)
 
 -----------------------------------------
 -- repairs: what fixing your gear costs now, over what it did when the run began
@@ -211,7 +239,7 @@ local SLOTS = { 1, 3, 5, 6, 7, 8, 9, 10, 16, 17, 18 }
 local repairTip = CreateFrame("GameTooltip", "JournalDungeonRecapTooltip", nil, "GameTooltipTemplate")
 local lastRepair
 
-local function lookAtGear()
+function look.gear()
 	local run = R.run
 	if not run then return end
 	local total = 0
@@ -227,7 +255,15 @@ local function lookAtGear()
 	end
 	lastRepair = total
 end
-R.OnRun("UPDATE_INVENTORY_DURABILITY", function () J.Debounce("recapgear", 2, lookAtGear) end)
+R.OnRun("UPDATE_INVENTORY_DURABILITY", function () lookSoon("gear") end)
+
+-- The run is ending: the wear of the last fight belongs to it.
+function R.FinishLoot()
+	if due.gear then
+		due.gear = nil
+		look.gear()
+	end
+end
 
 -----------------------------------------
 -- experience and reputation
@@ -264,8 +300,8 @@ function R.ResetLoot()
 	checking = 0
 	lastRepair = nil
 	lastXP, lastMax = UnitXP("player"), UnitXPMax("player")
-	J.Debounce("recapbags", 1, lookInBags)
-	J.Debounce("recapgear", 2, lookAtGear)
+	lookSoon("bags")
+	lookSoon("gear")
 end
 
 -- What the run made and cost: { coin, vendor, consumables, repairs, profit, count }, in copper.

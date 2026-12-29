@@ -41,7 +41,7 @@ local function bossRow()
 		-- A wing's heading: only that wing from now on.
 		if self.wing and R.run then
 			R.run.tracked[self.wing] = true
-			R.Changed()
+			R.BossesChanged()
 			panel:Refresh()
 		end
 	end)
@@ -70,9 +70,9 @@ local function lineRow()
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetHyperlink(self.link:match("item:[%-%d:]+"))
 			GameTooltip:Show()
-		elseif self.tip then
+		elseif self.tip and R.run then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			self.tip()
+			self.tip(R.run)
 			GameTooltip:Show()
 		end
 	end)
@@ -276,14 +276,13 @@ local function create()
 			row.right:SetTextColor(unpack(color or R.TEXT))
 			return row
 		end
-		line("Wipes / deaths", run.wipes .. " / " .. run.deaths, (run.wipes > 0 or run.deaths > 0) and R.BAD, function () R.DeathsTip(run) end)
+		line("Wipes / deaths", run.wipes .. " / " .. run.deaths, (run.wipes > 0 or run.deaths > 0) and R.BAD, R.DeathsTip)
 		if run.xp > 0 or next(run.reputation) then
-			line("Experience", R.Number(run.xp), nil, function () R.GainsTip(run) end)
+			line("Experience", R.Number(run.xp), nil, R.GainsTip)
 		end
 		line("Coin", R.Money(costs.coin))
 		line("Vendor loot", R.Money(costs.vendor))
-		line("Consumables used (" .. costs.count .. ")", R.Money(-costs.consumables), costs.consumables > 0 and R.BAD,
-			function () R.ConsumablesTip(run) end)
+		line("Consumables used (" .. costs.count .. ")", R.Money(-costs.consumables), costs.consumables > 0 and R.BAD, R.ConsumablesTip)
 		line("Repairs so far", R.Money(-costs.repairs), costs.repairs > 0 and R.BAD)
 
 		if #run.drops > 0 then

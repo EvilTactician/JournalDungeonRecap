@@ -112,6 +112,7 @@ function UnitGroupRolesAssigned(u) local r = units[u] and units[u].role return r
 function UnitIsDeadOrGhost(u) return u == "player" and ghost end
 function UnitIsFeignDeath() return false end
 function UnitAffectingCombat() return fighting end
+function InCombatLockdown() return fighting end
 function GetNumPartyMembers() return units.party1 and 4 or 0 end
 function GetNumRaidMembers() return inRaid end
 units.player = { guid = "0x01", name = "Vex", class = "ROGUE" }
@@ -137,9 +138,10 @@ local function link(x) return (select(2, GetItemInfo(x))) end
 function GetItemSpell(x) local i = ITEMS[id(x)] return i and i[4] end
 function GetItemCount(x) return bags[x] or 0 end
 function GetContainerNumSlots(b) return b == 0 and 16 or 0 end
-function GetContainerItemID(_, s) return ({ 200, 201, 202 })[s] end
+local looks = 0
+function GetContainerItemID(_, s) looks = looks + 1 return ({ 200, 201, 202 })[s] end
 local repair = 0
-function methods:SetInventoryItem(_, slot) return true, false, slot == 1 and repair or 0 end
+function methods:SetInventoryItem(_, slot) looks = looks + 1 return true, false, slot == 1 and repair or 0 end
 
 -- where
 local place = { "Orgrimmar", "none", 1, "", 0 }
@@ -312,6 +314,18 @@ fire("BAG_UPDATE", 0)
 run(3)
 is(R.run.used[200], 2, "trading isn't using")
 
+-- in a fight: nothing is looked through, and what you had is still counted
+startFight()
+looks = 0
+fire("BAG_UPDATE", 0) fire("UPDATE_INVENTORY_DURABILITY") run(5)
+bags[201] = 0
+log("SPELL_CAST_SUCCESS", "0x01", "Vex", "0x01", "Vex", 17534, "Healing Potion", 1)
+fire("BAG_UPDATE", 0) run(5)
+is(looks, 0, "no scan in combat")
+is(R.run.used[201], 2, "used in the fight")
+stopFight()
+is(looks > 0, true, "scanned after it")
+
 -- money, experience, repairs
 fire("CHAT_MSG_MONEY", LOOT_MONEY_SPLIT:format("1 Gold, 2 Silver, 3 Copper"))
 fire("CHAT_MSG_MONEY", YOU_LOOT_MONEY:format("5 Copper"))
@@ -414,6 +428,7 @@ is(latest().completedAt, at, "cleared")
 is(JournalDungeonRecapResults.shown, true, "results opened")
 is(latest().record, true, "first clear")
 local list, party = R.Party(latest())
+for _, p in pairs(latest().players) do is(p.loot or p.awards or p.work, nil, "nothing extra is saved") end
 is(#list, 5, "five players")
 is(list[1].name .. list[2].name, "TankHeals", "tank and healer first")
 for _, p in ipairs(list) do assert(#p.awards >= 1 and #p.awards <= 3, p.name .. " awards " .. #p.awards) end
@@ -446,7 +461,11 @@ is(latest().record and latest().best ~= nil, true, "new best time")
 -----------------------------------------
 print("reset, expiry, ending by hand")
 server.killed = 0
-enter("Zul'Farrak", "party", 1) run(200) leave()
+enter("Zul'Farrak", "party", 1) run(200)
+fighting = true repair = 90 fire("UPDATE_INVENTORY_DURABILITY") run(1) fighting = false
+local worn = R.run
+leave()
+is(worn.repairs, 50, "wear of the last fight, when you leave straight after")
 fire("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:format("Zul'Farrak"))
 is(R.run, nil, "reset ends it")
 is(#R.db.history, 4, "kept: over three minutes")

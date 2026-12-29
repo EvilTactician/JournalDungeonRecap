@@ -1,10 +1,10 @@
-# Dungeon Recap 0.1.0
+# Dungeon Recap 0.1.1
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-0.1.0-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-0.1.1-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -72,6 +72,7 @@ Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
   your earlier runs as unfinished.
 - The numbers come from the combat log, which reaches about 170 yards in a dungeon.
 - Damage absorbed by a shield, such as Power Word: Shield, isn't in the 3.3.5a combat log as healing, so it isn't counted.
+- Bags and gear are only looked at outside combat. A potion looted and drunk in the same fight isn't counted.
 - Ammunition and spell reagents aren't counted as consumables.
 - **Traffic:** one or two small requests when you enter, one after a boss fight that ends without a kill in sight, one when
   you leave an unfinished run, and one for the price of each new kind of consumable. Outside dungeons and raids it does nothing.

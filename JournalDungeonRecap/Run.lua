@@ -67,6 +67,7 @@ local function indexBosses(run)
 			for _, entry in ipairs(R.groupOf[boss.entry] or { boss.entry }) do byEntry[entry] = boss end
 		end
 	end
+	R.ForgetCreatures()
 end
 
 function R.FindBoss(entry, name)
@@ -113,7 +114,7 @@ local function markKilled(run, boss, at)
 			carryOn(run, boss)
 		end
 	end
-	R.Changed()
+	R.BossesChanged()
 end
 
 function R.BossByKey(run, key)
@@ -200,7 +201,7 @@ local function loadBosses(run, resumed, tries)
 					end
 					run.loaded = true
 					if not resumed then R.Notices.Entered(run) end
-					R.Changed()
+					R.BossesChanged()
 				end)
 			end)
 		end)
@@ -270,7 +271,7 @@ function R.Engage(boss)
 	end
 	wait, quiet = 1, 0
 	ticker:Show()
-	R.Changed()
+	R.BossesChanged()
 end
 
 function R.IsFighting(boss)
@@ -458,6 +459,7 @@ function R.EndRun()
 		return
 	end
 	local wasInside = inside
+	if run.since then R.FinishLoot() end
 	if run.since then pause(run) end
 	if run.completedAt then saveBest(run) else run.unfinished = true end
 	store(run)
@@ -509,6 +511,7 @@ local function whereAmI()
 	R.run = run
 	if isGhost() then return end
 	if run.since then
+		R.FinishLoot()
 		pause(run)
 		stopTracking()
 	end
