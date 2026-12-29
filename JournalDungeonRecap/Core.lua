@@ -23,6 +23,7 @@ local DEFAULTS = {
 	autoPanel = false,   -- open the panel by itself when a run starts
 	autoResults = true,  -- open the results on leaving a finished dungeon
 	minimap = true,
+	minimapIdle = true,  -- the minimap button outside dungeons and raids too
 	scale = 1,
 }
 
@@ -74,6 +75,35 @@ end
 
 -----------------------------------------
 -- formatting
+
+-- Which version of it: "Heroic", "40", "10 Heroic". nil when there's only one, or it's the normal one.
+function R.Version(inst, variant)
+	local label = variant.label or ""
+	if not inst.raid then return label == "Heroic" and label or nil end
+	if #inst.variants < 2 then return nil end
+	local size = label:match("^%d+")
+	-- mod-individual-progression plays the 40 player raids on a heroic difficulty.
+	return size and (size .. (label:find("Heroic", 1, true) and size ~= "40" and " Heroic" or "")) or nil
+end
+
+-- The game says "Hellfire Citadel: The Shattered Halls", the Journal "The Shattered Halls"; but
+-- "Ahn'kahet: The Old Kingdom" is one name to both.
+function R.ShortName(name, inst)
+	return name:find(": ", 1, true) and inst.name ~= "" and not inst.name:find(": ", 1, true) and inst.name or nil
+end
+
+function R.Name(run)
+	return run.short or run.name
+end
+
+function R.FullName(run)
+	return R.Name(run) .. (run.version and (" (" .. run.version .. ")") or "")
+end
+
+-- On its own, where "40" alone wouldn't say much: "40-man".
+function R.VersionText(run)
+	return run.version and run.version:gsub("^%d+", "%0-man") or nil
+end
 
 function R.Clock(seconds)
 	seconds = max(0, floor(seconds or 0))

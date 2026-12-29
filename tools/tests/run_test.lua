@@ -100,6 +100,12 @@ function PlaySound() end function GetLocale() return "enUS" end function MouseIs
 function InterfaceOptions_AddCategory() end function InterfaceOptionsFrame_OpenToCategory() end
 function GetBindingAction() return "X" end function GetAddOnMetadata() return "test" end
 function GetAddOnInfo() end
+local menuShown
+function EasyMenu(items)
+	menuShown = {}
+	for _, item in ipairs(items) do menuShown[#menuShown + 1] = item.text end
+	menuShown = table.concat(menuShown, ", ")
+end
 ModelViewLib = { Bind = function () end }
 local SPELLS = { [118] = "Polymorph", [6770] = "Sap" }
 function GetSpellInfo(id) return SPELLS[id] end
@@ -188,7 +194,7 @@ function SendAddonMessage(prefix, message)
 	end
 	if prefix == "JDRECAP" then return end
 	if cmd == "HELLO" then whisper(prefix, "HELLO:" .. req .. ":2:1:stamp:18")
-	elseif cmd == "H" then whisper(prefix, server.here and ("H:" .. req .. ":" .. server.here .. ":0") or ("ERR:" .. req .. ":none"))
+	elseif cmd == "H" then whisper(prefix, server.here and ("H:" .. req .. ":" .. server.here .. ":" .. (server.variant or 0)) or ("ERR:" .. req .. ":none"))
 	elseif cmd == "D" then
 		whisper(prefix, "DR:" .. req)
 		whisper(prefix, "DD:" .. req .. ":" .. server.instances)
@@ -199,7 +205,7 @@ function SendAddonMessage(prefix, message)
 		whisper(prefix, "BE:" .. req)
 	elseif cmd == "S" then
 		whisper(prefix, "SR:" .. req .. ":" .. f[3] .. ":18")
-		whisper(prefix, "SD:" .. req .. ":V,0,0,0," .. server.saved .. ",0," .. server.killed)
+		whisper(prefix, "SD:" .. req .. ":V," .. (server.variant or 0) .. ",0,0," .. server.saved .. ",0," .. server.killed)
 		whisper(prefix, "SE:" .. req)
 	end
 end
@@ -210,10 +216,14 @@ function SendChatMessage(m, c) said[#said + 1] = c .. " " .. m end
 server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,Normal"
 	.. ";I,2,189,0,0,30,45,38,18,Scarlet Monastery,Tirisfal;W,2,0,18,30,40,Graveyard,34;W,2,1,165,33,43,Library,37;V,2,0,0,0,5,0,0,Normal"
 	.. ";I,3,409,1,0,60,60,60,48,Molten Core,Blackrock;V,3,0,0,0,40,0,0,40 Player"
+	.. ";I,5,557,0,1,64,66,66,64,Mana-Tombs,Terokkar;V,5,0,0,1,5,0,0,Normal;V,5,1,1,1,5,0,0,Heroic"
+	.. ";I,6,533,1,2,80,80,80,80,Naxxramas,Dragonblight;V,6,0,0,2,10,0,0,10 Player;V,6,1,1,2,25,0,0,25 Player;V,6,101,2,0,40,0,0,40 Player"
 	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
 server.bosses["1"] = "0,0,7795,0,1,Velratha;1,0,7273,0,1,Gahz'rilla;2,0,7267,0,1,Chief Ukorz Sandscalp;3,0,7271,0,1,Zum'rah;100,255,10080,1,1,Sandarr"
 server.bosses["2"] = "0,0,3983,0,1,Vishas;1,0,4543,0,1,Bloodmage Thalnos;2,1,3974,0,1,Loksey;3,1,6487,0,1,Arcanist Doan"
 server.bosses["3"] = "0,0,12118,0,1,Lucifron;1,0,11502,0,1,Ragnaros"
+server.bosses["5"] = "0,0,18341,0,3,Pandemonius;1,0,18343,0,3,Tavarok;30,0,22930,0,2,Yor;2,0,18344,0,3,Nexus-Prince Shaffar"
+server.bosses["6"] = "6,0,16061,0,7,Instructor Razuvious;12,0,15928,0,7,Thaddius;14,0,15990,0,7,Kel'Thuzad"
 server.bosses["4"] = "0,0,9018,0,1,High Interrogator Gerstahn;1,1,9035,0,1,The Seven;2,1,9019,0,1,Emperor Dagran Thaurissan"
 
 -----------------------------------------
@@ -740,6 +750,76 @@ JournalDungeonRecapResults:Hide()
 run(12) leave()
 is(JournalDungeonRecapResults.shown, false, "no results for a raid")
 is(latest().record, nil, "a run joined late sets no record")
+
+-----------------------------------------
+print("a level 60 raid, and a heroic dungeon with a boss more")
+local function row(name)
+	R.ShowHistory()
+	for _, f in ipairs(frames) do if f.text == name then return true end end
+	return false
+end
+server.killed, server.variant = 0, 101
+enter("Naxxramas", "raid", 6)
+is(R.run.version, "40", "the size")
+startFight()
+log("SWING_DAMAGE", npc(351001), "Stalagg", "0x02", "Tank", 5, 0)
+is(R.IsFighting(boss("Thaddius")), true, "Stalagg is part of Thaddius")
+log("UNIT_DIED", "0x0", nil, "0x02", "Tank")
+stopFight()
+is(boss("Thaddius").wipes, 1, "and a wipe on him counts")
+log("UNIT_DIED", "0x0", nil, npc(351019), "Kel'Thuzad")
+is(boss("Kel'Thuzad").killedAt ~= nil, true, "the level 60 one by name")
+server.killed = 2 ^ 14
+leave()
+is(row("Naxxramas (40)"), true, "in the list")
+is(R.VersionText(R.run), "40-man", "in the panel")
+is(R.VersionText({ version = "10 Heroic" }), "10-man Heroic", "a heroic raid")
+inRaid = 0
+server.killed, server.variant = 0, 1
+enter("Auchindoun: Mana-Tombs", "party", 5)
+is(R.run.version, "Heroic", "heroic")
+is(R.FullName(R.run), "Mana-Tombs (Heroic)", "without the place it's in")
+is(R.ShortName("Ahn'kahet: The Old Kingdom", { name = "Ahn'kahet: The Old Kingdom" }), nil, "one name")
+is(R.run.bosses[3].name .. "," .. R.run.bosses[4].name, "Yor,Nexus-Prince Shaffar", "the extra boss in its place")
+is(boss("Nexus-Prince Shaffar").final, true, "still the final one")
+is(boss("Yor").final, nil, "not the extra one")
+R.ShowPanel() run(2)
+is(row("Heroic, 0 of 4 bosses down"), true, "in the panel")
+log("UNIT_DIED", "0x0", nil, npc(22930), "Yor")
+is(boss("Yor").killedAt ~= nil and not boss("Nexus-Prince Shaffar").killedAt, true, "Yor and nobody else")
+server.killed = 2 ^ 30
+leave()
+server.killed, server.variant = 0, 0
+enter("Mana-Tombs", "party", 5)
+is(#R.run.bosses, 3, "no Yor on normal")
+is(R.run.version, nil, "nothing to say about normal")
+R.EndRun() leave()
+server.variant = nil
+inRaid = 2
+
+-----------------------------------------
+print("the minimap button without a run")
+if R.run then R.EndRun() end
+leave()
+local button = JournalDungeonRecapMinimapButton
+is(button.shown, true, "there outside a run")
+is(button.count.text, "", "without a count")
+button.scripts.OnEnter(button)
+is(tip[1], "Dungeon Recap", "its tooltip")
+if JournalDungeonRecapHistory.shown then JournalDungeonRecapHistory:Hide() end
+button.scripts.OnClick(button, "LeftButton")
+is(JournalDungeonRecapHistory.shown, true, "earlier runs at a click")
+button.scripts.OnClick(button, "RightButton")
+is(menuShown, "Dungeon Recap, Latest results, Earlier runs, Options", "its menu")
+R.db.minimapIdle = false R.UpdateMinimapButton()
+is(button.shown, false, "only during a run, if set so")
+enter("Zul'Farrak", "party", 1)
+is(button.shown, true, "back in a run")
+button.scripts.OnClick(button, "RightButton")
+is(menuShown, "Dungeon Recap, End run for everyone, Earlier runs, Options", "the menu in a run, leading a raid")
+R.EndRun() leave()
+is(button.shown, false, "and gone after it")
+R.db.minimapIdle = true R.UpdateMinimapButton()
 
 -----------------------------------------
 print("windows, menu and example")

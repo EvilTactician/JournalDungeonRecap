@@ -5,7 +5,7 @@ local R = JournalDungeonRecap
 local J = Journal
 
 local WIDTH, HEIGHT, ROW = 560, 420, 20
-local COLUMNS = { { 0, 190, "Dungeon or raid" }, { 192, 56, "Time" }, { 250, 60, "Bosses" }, { 312, 46, "Wipes" }, { 360, 82, "Character" },
+local COLUMNS = { { 0, 208, "Dungeon or raid" }, { 210, 48, "Time" }, { 260, 54, "Bosses" }, { 316, 42, "Wipes" }, { 360, 82, "Character" },
 	{ 444, 80, "Date" } }
 
 local window
@@ -28,7 +28,7 @@ local function createRow()
 	row:SetScript("OnEnter", function (self)
 		local run = self.run
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(run.name .. (run.unfinished and " (unfinished)" or ""))
+		GameTooltip:AddLine(R.FullName(run) .. (run.unfinished and " (unfinished)" or ""))
 		GameTooltip:AddDoubleLine("Profit", R.Money(R.Costs(run).profit), 1, 1, 1, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Deaths", run.deaths, 1, 1, 1, 1, 1, 1)
 		if run.raid then
@@ -83,7 +83,7 @@ local function create()
 		local run = row.run
 		local dead, total = R.CountBosses(run)
 		local current = run == R.run
-		local values = { run.name, R.Clock(R.RunTime(run)), dead .. " of " .. total, run.wipes, run.who,
+		local values = { R.FullName(run), R.Clock(R.RunTime(run)), dead .. " of " .. total, run.wipes, run.who,
 			current and (run.since and "In progress" or "Paused") or (run.date or ""):sub(1, 11) }
 		local color = current and R.GOLD or run.unfinished and R.MUTED or R.TEXT
 		for n, cell in ipairs(row.cells) do

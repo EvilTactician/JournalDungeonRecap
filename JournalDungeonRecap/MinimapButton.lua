@@ -1,5 +1,5 @@
--- The button on the minimap's edge, there only during a run, like the battleground one: how many
--- bosses are down, and the panel at a click.
+-- The button on the minimap's edge. During a run: how many bosses are down, and the panel at a click.
+-- Outside one: the earlier runs at a click.
 --
 -- Its parent is MinimapCluster, not Minimap: DragonUI's icon collector gathers what's on the
 -- minimap itself. DragonUI hides it in farm mode, by its name.
@@ -43,9 +43,16 @@ end
 
 local function showTooltip(self)
 	local run = R.run
-	if not run then return end
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-	GameTooltip:AddDoubleLine(run.name, R.Clock(R.RunTime(run)), nil, nil, nil, 1, 1, 1)
+	if not run then
+		GameTooltip:AddLine(R.title)
+		GameTooltip:AddLine("Left-click: earlier runs", unpack(R.MUTED))
+		GameTooltip:AddLine("Right-click: latest results, earlier runs, options", unpack(R.MUTED))
+		GameTooltip:AddLine("Drag: move around the minimap", unpack(R.MUTED))
+		GameTooltip:Show()
+		return
+	end
+	GameTooltip:AddDoubleLine(R.FullName(run), R.Clock(R.RunTime(run)), nil, nil, nil, 1, 1, 1)
 	local dead, total = R.CountBosses(run)
 	if total > 0 then
 		GameTooltip:AddLine(dead .. " of " .. total .. " bosses down, " .. R.Plural(run.wipes, "wipe", "wipes"), 1, 1, 1)
@@ -67,7 +74,11 @@ local function menu()
 	if R.run and not R.run.raid then
 		table.insert(items, { text = "Results so far", notCheckable = true, func = R.ShowLatest })
 	end
-	table.insert(items, { text = R.IsLeading() and "End run for everyone" or "End run", notCheckable = true, func = R.EndRun })
+	if R.run then
+		table.insert(items, { text = R.IsLeading() and "End run for everyone" or "End run", notCheckable = true, func = R.EndRun })
+	elseif R.HasResults() then
+		table.insert(items, { text = "Latest results", notCheckable = true, func = R.ShowLatest })
+	end
 	table.insert(items, { text = "Earlier runs", notCheckable = true, func = R.ShowHistory })
 	table.insert(items, { text = "Options", notCheckable = true, func = R.OpenOptions })
 	return items
@@ -99,7 +110,7 @@ function R.CreateMinimapButton()
 			GameTooltip:Hide()
 			J.ToggleMenu(self, menu)
 		else
-			R.TogglePanel()
+			if R.run then R.TogglePanel() else R.ToggleHistory() end
 			if GameTooltip:IsOwned(self) then showTooltip(self) end
 		end
 	end)
@@ -113,11 +124,12 @@ end
 function R.UpdateMinimapButton()
 	if not button then return end
 	local run = R.run
-	if not run or not R.db.minimap then
+	if not R.db.minimap or not (run or R.db.minimapIdle) then
 		button:Hide()
 		return
 	end
-	local dead, total = R.CountBosses(run)
+	local dead, total = 0, 0
+	if run then dead, total = R.CountBosses(run) end
 	button.count:SetText(total > 0 and (dead .. "/" .. total) or "")
 	place()
 	button:Show()
