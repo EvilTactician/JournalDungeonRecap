@@ -1,6 +1,6 @@
--- The accolades. Everyone gets at least one positive one, and three at most: the best in gold, silver
--- or bronze, then the rarest of the others, then one negative one, or else the next positive one. The
--- column's tooltip has all of them.
+-- The accolades. Everyone gets at least one positive one, and three at most, the last of them the only
+-- negative one, if any. First comes the best in gold, silver or bronze; then what's rare, another in
+-- gold or silver, what's uncommon, another in bronze, and what's common. The column's tooltip has all.
 
 local R = JournalDungeonRecap
 
@@ -23,19 +23,19 @@ local function level(value, bronze, silver, gold)
 end
 
 -- For four who do damage besides a healer; with fewer each one's share is larger by itself.
-local function damageLevel(value, party)
+local function damageLevel(value, party, bronze, silver, gold)
 	local scale = 4 / max(1, party.fighters)
-	return level(value, 0.25 * scale, 0.30 * scale, 0.40 * scale)
+	return level(value, bronze * scale, silver * scale, gold * scale)
 end
 
 local LEVELS = {
 	{ "I'm the Boss Now", function (player, party)
 		local part = share(player.bossDamage or 0, party.bossDamage)
-		return damageLevel(part, party), percent(part) .. " of the boss damage"
+		return damageLevel(part, party, 0.30, 0.35, 0.40), percent(part) .. " of the boss damage"
 	end },
 	{ "Big Numbers", function (player, party)
 		local part = share(player.damage, party.damage)
-		return damageLevel(part, party), percent(part) .. " of the damage"
+		return damageLevel(part, party, 0.33, 0.40, 0.50), percent(part) .. " of the damage"
 	end },
 	{ "Guardian", function (player, party)
 		if player ~= party.tank or party.size < 3 then return end
@@ -82,7 +82,7 @@ local function aBarOf(player, amount)
 	return (player.health or 0) > 0 and (amount or 0) >= player.health
 end
 
-local POSITIVE = {
+local RARE = {
 	{ "Last One Standing", "Won with everyone else dead", field("lastStands") },
 	{ "Clutch", function (player) return "Not healer: " .. player.rescues .. " rescues" end, function (player, party)
 		return player ~= party.healer and field("rescues", 2)(player) or 0
@@ -98,25 +98,33 @@ local POSITIVE = {
 			local part = share(player.healing, party.healing)
 			return party.healer and player ~= party.healer and part >= 0.15 and part or 0
 		end },
+	{ "Teacher's Pet", "No deaths", function (player, party)
+		return player.deaths == 0 and party.deaths >= 3 and 1 or 0
+	end },
 	{ "Pet Project", function (player) return "Pet did " .. percent(player.petDamage / player.damage) .. " of it" end,
 		function (player)
 			local part = share(player.petDamage or 0, player.damage)
 			return part >= 0.40 and part or 0
 		end },
 	{ "The Last Word", "Most killing blows on bosses", field("bossKills", 2) },
+}
+
+local UNCOMMON = {
 	{ "Sheepdog", "Most crowd control", field("control", 2) },
 	{ "Cleanup Crew", "Most dispels", field("dispels", 2) },
 	{ "On the Pull", "Not tank: Most pulls", function (player, party)
 		return party.tank and player ~= party.tank and player.pulls >= 3 and player.pulls or 0
 	end },
-	{ "Walking Apothecary", "Most potions", field("potions", 2) },
-	{ "Loaded Dice", function (player) return "Best crit chance, " .. percent(critChance(player)) end, critChance },
 	{ "Untouchable", "Least damage taken, no deaths", function (player, party)
 		return party.size > 2 and player ~= party.tank and player.deaths == 0 and 1 / (player.taken + 1) or 0
 	end },
-	{ "Teacher's Pet", "No deaths", function (player, party)
-		return player.deaths == 0 and party.deaths >= 3 and 1 or 0
-	end },
+	{ "Loaded Dice", function (player) return "Best crit chance, " .. percent(critChance(player)) end, critChance },
+}
+
+local COMMON = {
+	{ "Well Prepared", "Most elixirs and food buffs", field("prepared", 2) },
+	{ "Buff Dispenser", "Most buffs cast", field("buffs", 3) },
+	{ "Walking Apothecary", "Most potions used", field("potions", 2) },
 	{ "Critical Roll", function (player) return "Most crits, " .. R.Number(player.crits) end, field("crits", 10) },
 	{ "Loot Goblin", "Most drops", function (player) return #player.loot end },
 	{ "Kill Stealer", "Most killing blows", field("kills", 5) },
@@ -195,14 +203,15 @@ local NEGATIVE = {
 	end },
 }
 
-local function handOut(list, party, awards, kind)
+-- rank: when its turn is, for the positive ones.
+local function handOut(list, party, awards, kind, rank)
 	for _, award in ipairs(awards) do
 		local best = 0
 		for _, player in ipairs(list) do best = max(best, award[3](player, party)) end
 		for _, player in ipairs(list) do
 			if best > 0 and award[3](player, party) == best then
 				local why = award[2]
-				table.insert(player[kind], { award[1], type(why) == "function" and why(player, party) or why, kind })
+				table.insert(player[kind], { award[1], type(why) == "function" and why(player, party) or why, kind, rank })
 			end
 		end
 	end
@@ -210,14 +219,26 @@ end
 
 local KINDS = { "bronze", "silver", "gold" }
 
--- The three to show: levels, plain and bad are all a player has, best and rarest first.
+local RANK = { rare = 1, levels = { 4, 2, 2 }, uncommon = 3, common = 5 }
+
+-- The three to show. levels, plain and bad are all a player has, best and rarest first.
 local function pick(player)
 	local levels, plain, bad = player.levels, player.plain, player.bad
-	if #levels + #plain == 0 then plain[1] = { "Moral Support", "Was there for everyone", "plain" } end
+	if #levels + #plain == 0 then plain[1] = { "Moral Support", "Was there for everyone", "plain", RANK.common } end
 	local room = MOST - (bad[1] and 1 or 0)
-	local few = min(#plain, max(1, room - #levels))
-	for i = 1, min(#levels, room - few) do table.insert(player.awards, levels[i]) end
-	for i = 1, few do table.insert(player.awards, plain[i]) end
+	local few, ordinary = min(#levels, 1), 0
+	while few + ordinary < room do
+		local one, other = levels[few + 1], plain[ordinary + 1]
+		if one and (not other or RANK.levels[one[4]] < other[4]) then
+			few = few + 1
+		elseif other then
+			ordinary = ordinary + 1
+		else
+			break
+		end
+	end
+	for i = 1, few do table.insert(player.awards, levels[i]) end
+	for i = 1, ordinary do table.insert(player.awards, plain[i]) end
 	table.insert(player.awards, bad[1])
 	for _, awards in ipairs({ levels, plain, bad }) do
 		for _, award in ipairs(awards) do table.insert(player.earned, award) end
@@ -267,7 +288,9 @@ function R.Party(run)
 				if reached then table.insert(player.levels, { award[1], why, KINDS[reached], reached, #player.levels }) end
 			end
 		end
-		handOut(list, party, POSITIVE, "plain")
+		handOut(list, party, RARE, "plain", RANK.rare)
+		handOut(list, party, UNCOMMON, "plain", RANK.uncommon)
+		handOut(list, party, COMMON, "plain", RANK.common)
 		handOut(list, party, NEGATIVE, "bad")
 		for _, player in ipairs(list) do
 			table.sort(player.levels, function (a, b)

@@ -107,7 +107,7 @@ function EasyMenu(items)
 	menuShown = table.concat(menuShown, ", ")
 end
 ModelViewLib = { Bind = function () end }
-local SPELLS = { [118] = "Polymorph", [6770] = "Sap" }
+local SPELLS = { [118] = "Polymorph", [6770] = "Sap", [1243] = "Power Word: Fortitude", [19705] = "Well Fed" }
 function GetSpellInfo(id) return SPELLS[id] end
 
 -- the group
@@ -899,9 +899,7 @@ local brd = {
 	{ role = "DAMAGER", damage = 480914, taken = 60476, interrupts = 19, potions = 0 },
 }
 local by = party(brd)
-is(earned(by.P3, "Big Numbers"), "silver", "31% of the damage")
-is(earned(by.P4, "Big Numbers"), "bronze", "28%")
-is(earned(by.P1, "Big Numbers"), nil, "24.7%")
+is(earned(by.P3, "Big Numbers"), nil, "31% of the damage isn't enough")
 is(earned(by.P1, "Guardian"), "bronze", "63% taken")
 is(earned(by.P1, "Shush!"), "silver", "62% of the interrupts")
 is(earned(by.P2, "Pocket Medic"), "bronze", "no wipes, but deaths")
@@ -911,8 +909,7 @@ for name, p in pairs(by) do print("   " .. name .. ": " .. shown(p)) end
 -- Ragefire Chasm: four players, one sheep each for two of them
 by = party({ { role = "TANK", damage = 32494, taken = 7297 }, { role = "HEALER", damage = 69, healing = 5333, taken = 279, control = 1 },
 	{ role = "DAMAGER", damage = 27161, healing = 2254, taken = 1278, interrupts = 7, potions = 4 }, { role = "DAMAGER", damage = 24928, taken = 221, control = 1 } })
-is(earned(by.P1, "Big Numbers"), "bronze", "38% among three")
-is(earned(by.P3, "Big Numbers"), nil, "32% among three")
+is(earned(by.P1, "Big Numbers"), nil, "38% among three")
 is(earned(by.P1, "Guardian"), "silver", "80% taken")
 is(earned(by.P3, "Shush!"), "silver", "all of them, but few")
 is(earned(by.P2, "Pocket Medic"), "silver", "no deaths, no rescues")
@@ -944,6 +941,15 @@ for _, p in pairs(by) do
 	end
 	assert(bad <= 1 and #p.awards <= 3 and p.awards[1][3] ~= "bad")
 end
+-- what goes first
+local four = { { role = "TANK", damage = 10, taken = 90 }, { role = "HEALER", healing = 9, deaths = 3, taken = 5 }, { role = "DAMAGER", damage = 50, bossDamage = 45, interrupts = 5, biggest = 9, taken = 3 },
+	{ role = "DAMAGER", damage = 40, control = 2, potions = 9, kills = 9, taken = 2, deaths = 1 } }
+by = party(four)
+is(shown(by.P3), "I'm the Boss Now/gold, Shush!/silver, Teacher's Pet/plain", "the best level, a rare one and a second in silver")
+four[3].bossPulls = 1
+by = party(four)
+is(shown(by.P3):match(", (.*)"), "Teacher's Pet/plain, Leeroy Jenkins/bad", "a rare one before a second level")
+is(shown(by.P4), "Sheepdog/plain, Walking Apothecary/plain, Kill Stealer/plain", "uncommon, then common")
 by = party({ { role = "TANK", damage = 5, taken = 5 }, { deaths = 3, potions = 0, name = "Poor" } })
 is(by.Poor.awards[1][1], "Moral Support", "always a positive one")
 is(by.Poor.awards[2][1], "Forgot the Potion", "and its negative one")
@@ -977,6 +983,10 @@ is(p["0x03"].rescues, 1, "one rescue, not one per heal")
 units.party1.health = nil
 log("SPELL_RESURRECT", "0x03", "Heals", "0x02", "Tank", 1, "Ancestral Spirit", 8)
 is(p["0x03"].resurrects, 1, "resurrection")
+log("SPELL_CAST_SUCCESS", "0x03", "Heals", "0x02", "Tank", 1244, "Power Word: Fortitude", 2)
+log("SPELL_CAST_SUCCESS", "0x03", "Heals", "0x03", "Heals", 2374, "Lesser Defense", 1)
+log("SPELL_AURA_APPLIED", "0x03", "Heals", "0x03", "Heals", 19705, "Well Fed", 1, "BUFF")
+is(p["0x03"].buffs .. p["0x03"].prepared, "12", "a buff cast; an elixir and food")
 units.party3.mana = 5 run(5) is(p["0x04"].dry, 1, "out of mana once")
 units.party3.mana = 50 run(2) units.party3.mana = 5 run(2) is(p["0x04"].dry, 2, "and again")
 units.party3.mana = nil

@@ -24,7 +24,7 @@ local FIELDS = { "damage", "healing", "overheal", "taken", "interrupts", "contro
 	"hits", "crits",             -- hits and heals of their own, without what ticks
 	"strikes", "misses",         -- abilities and shots: a dual wielder's white hits miss all the time
 	"melee", "fire", "fell",     -- taken: white hits, spells and lava, falls
-	"rescues", "resurrects", "lastStands", "dry", "fought", "sat", "health" }
+	"rescues", "resurrects", "lastStands", "prepared", "buffs", "dry", "fought", "sat", "health" }
 
 local LOW = 0.20              -- healing someone below this is a rescue
 local RESCUE_GAP = 10         -- seconds before the same one can be rescued again
@@ -323,7 +323,13 @@ local events = {
 	end,
 
 	SPELL_AURA_APPLIED = function (source, _, target, _, _, spell)
-		if not stats or not R.control[spell] then return end
+		if not stats then return end
+		if spell == R.wellFed then
+			local player = members[target]
+			if player then player.prepared = player.prepared + 1 end
+			return
+		end
+		if not R.control[spell] then return end
 		local from = members[source] or owners[source]
 		if from and not members[target] and not owners[target] then from.control = from.control + 1 end
 	end,
@@ -332,7 +338,14 @@ local events = {
 		local from = members[source]
 		if not from then return end
 		if source == R.playerGuid then R.ItemMaybeUsed(spell) end
-		if stats and R.POTIONS[id] then from.potions = from.potions + 1 end
+		if not stats then return end
+		if R.POTIONS[id] then
+			from.potions = from.potions + 1
+		elseif R.ELIXIRS[id] then
+			from.prepared = from.prepared + 1
+		elseif R.buffs[spell] then
+			from.buffs = from.buffs + 1
+		end
 	end,
 
 	SPELL_SUMMON = function (source, _, target)
