@@ -363,7 +363,7 @@ end
 local ticker = CreateFrame("Frame")
 ticker:Hide()
 
-local function groupInCombat()
+function R.GroupInCombat()
 	if UnitAffectingCombat("player") then return true end
 	local raid = GetNumRaidMembers()
 	local prefix, count = "party", GetNumPartyMembers()
@@ -415,7 +415,7 @@ ticker:SetScript("OnUpdate", function (self, elapsed)
 	wait = 1
 	if not R.run or not next(attempts) then
 		self:Hide()
-	elseif groupInCombat() then
+	elseif R.GroupInCombat() then
 		quiet = 0
 	else
 		quiet = quiet + 1
@@ -426,7 +426,7 @@ ticker:SetScript("OnUpdate", function (self, elapsed)
 	end
 end)
 
--- Someone in the group and this boss are fighting.
+-- Someone in the group and this boss are fighting. True when that starts the fight.
 function R.Engage(boss)
 	local run = R.run
 	if not run or boss.killedAt or attempts[boss.key] then return end
@@ -438,6 +438,7 @@ function R.Engage(boss)
 	wait, quiet = 1, 0
 	ticker:Show()
 	R.BossesChanged()
+	return true
 end
 
 function R.IsFighting(boss)
