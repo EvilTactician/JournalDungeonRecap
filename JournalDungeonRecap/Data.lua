@@ -19,6 +19,7 @@ R.WHOLE = { [230] = true, [349] = true }
 -- the server is asked.
 local GROUPS = {
 	{ 9034, 9035, 9036, 9037, 9038, 9039, 9040 },                   -- The Seven
+	{ 22520, 21684, 21752 },                                        -- Chess Event and its two kings
 	{ 10813, 10812 },                                               -- Balnazzar: Grand Crusader Dathrohan
 	{ 17537, 17307, 17536 },                                        -- Vazruden and Nazan
 	{ 34928, 35119 },                                               -- Argent Champion
@@ -53,6 +54,20 @@ local GROUPS = {
 	{ 34496, 34497 },                                               -- Twin Val'kyr
 	{ 37970, 37972, 37973 },                                        -- Blood Prince Council
 }
+
+-- One encounter, one of several creatures: that one's death is the kill. The Ring of Law is
+-- announcer Grimstone's to the server; Theldren's team isn't here, as all of it has to die.
+R.ONE_OF = {
+	[10096] = { 9027, 9028, 9029, 9030, 9031, 9032 },
+}
+
+-- Won without the boss dying, so the server is asked, once more a while later as some are credited late:
+-- Ring of Law, Chess Event, Valithria Dreamwalker, the escape from the Lich King.
+R.UNSEEN = { [10096] = true, [22520] = true, [36789] = true, [36954] = true }
+
+-- Violet Hold: two of these six come out. The server only knows Erekem as the first prisoner and
+-- Moragg as the second, whichever came when.
+R.PRISONERS = { [29266] = true, [29312] = true, [29313] = true, [29314] = true, [29315] = true, [29316] = true }
 
 -- Spells that take an enemy out of the fight, any rank: matched by name.
 local CONTROL = { 118, 28272, 28271, 61305, 61721, 6770, 2094, 1776, 3355, 60210, 19386, 19503, 5782, 5484, 6358, 710, 1098,
