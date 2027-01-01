@@ -20,6 +20,7 @@ local MIN_LENGTH = 3 * 60     -- an unfinished run shorter than this, without a 
 local QUIET = 4               -- seconds the whole group is out of combat before a boss fight is over
 local LONG_FIGHT = 20         -- a fight worth asking the server about, where a boss can't be seen dying
 local ASK_GAP = 10
+local LATE = 20               -- seconds after a fight by which every win is credited
 
 local attempts = {}           -- boss key -> { boss, deaths }
 local lastAsked = 0
@@ -103,14 +104,28 @@ local function indexBosses(run)
 	wipe(byName)
 	for _, boss in ipairs(run.bosses) do
 		byName[boss.name] = boss
-		if boss.entry > 0 then
-			for _, entry in ipairs(R.groupOf[boss.entry] or { boss.entry }) do byEntry[entry] = boss end
+		if boss.entry > 0 and not R.PRISONERS[boss.entry] then
+			for _, entry in ipairs(R.groupOf[boss.entry] or R.ONE_OF[boss.entry] or { boss.entry }) do byEntry[entry] = boss end
 		end
 	end
 	R.ForgetCreatures()
 end
 
+-- The first to come out is the first prisoner, and stays it: after a wipe the same one comes again.
+local function findPrisoner(entry)
+	local free
+	for _, boss in ipairs(R.run.bosses) do
+		if R.PRISONERS[boss.entry] then
+			if boss.prisoner == entry then return boss end
+			if not free and not boss.prisoner and not boss.killedAt then free = boss end
+		end
+	end
+	if free then free.prisoner = entry end
+	return free
+end
+
 function R.FindBoss(entry, name)
+	if R.PRISONERS[entry] then return findPrisoner(entry) end
 	return byEntry[entry] or byName[name]
 end
 
@@ -240,9 +255,21 @@ local function askKills(run, at, done)
 	J.LoadStatus(inst, function (status)
 		if R.run ~= run then return end
 		if status then
+			local prisoners = 0
 			for _, boss in ipairs(run.bosses) do
 				if not boss.rare and J.Killed(status, variant, boss) then
 					boss.confirmed = true
+					if R.PRISONERS[boss.entry] then
+						prisoners = prisoners + 1
+					else
+						markKilled(run, boss, at)
+					end
+				end
+			end
+			-- How many it knows of, not which.
+			for _, boss in ipairs(run.bosses) do
+				if prisoners > 0 and R.PRISONERS[boss.entry] then
+					prisoners = prisoners - 1
 					markKilled(run, boss, at)
 				end
 			end
@@ -347,10 +374,27 @@ local function groupInCombat()
 	return false
 end
 
+-- Asks again once the late ones are in too, while there's such a boss alive. at: when the fight was over.
+local late = false
+local function askLate(run, at)
+	if late then return end
+	for _, boss in ipairs(run.bosses) do
+		if R.UNSEEN[boss.entry] and not boss.killedAt then
+			late = true
+			J.After(LATE, function ()
+				late = false
+				if R.run == run and not boss.killedAt then askKills(run, at) end
+			end)
+			return
+		end
+	end
+end
+
 -- The fight is over: a kill nobody saw is asked for, and what's still alive after someone died to it is a wipe.
 local function judge(run)
 	local over = attempts
 	attempts = {}
+	askLate(run, R.Elapsed(run) - QUIET)
 	askKills(run, R.Elapsed(run) - QUIET, function ()
 		local wiped = false
 		for _, attempt in pairs(over) do
@@ -401,9 +445,15 @@ function R.IsFighting(boss)
 end
 
 function R.BossDied(boss)
+	local run = R.run
+	if not run then return end
 	-- One of several creatures: only the server knows when the fight is won.
-	if not R.run or R.groupOf[boss.entry] then return end
-	markKilled(R.run, boss, R.Elapsed(R.run))
+	if R.groupOf[boss.entry] then
+		-- A king of the Chess Event: no fight of yours that ends.
+		if R.UNSEEN[boss.entry] and not attempts[boss.key] and not boss.killedAt then askLate(run, R.Elapsed(run)) end
+		return
+	end
+	markKilled(run, boss, R.Elapsed(run))
 end
 
 function R.MemberDied()
@@ -423,8 +473,9 @@ R.OnRun("PLAYER_REGEN_ENABLED", function ()
 	fightStart = nil
 	if length < LONG_FIGHT or now - lastAsked < ASK_GAP then return end
 	for _, boss in ipairs(run.bosses) do
-		if not boss.rare and not boss.killedAt and (boss.entry == 0 or R.groupOf[boss.entry]) then
+		if not boss.rare and not boss.killedAt and (boss.entry == 0 or R.groupOf[boss.entry] or R.UNSEEN[boss.entry]) then
 			J.After(2, function () if R.run == run then askKills(run, R.Elapsed(run) - 2) end end)
+			askLate(run, R.Elapsed(run))
 			return
 		end
 	end

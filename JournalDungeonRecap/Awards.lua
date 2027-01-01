@@ -31,7 +31,7 @@ R.AWARDS = {
 		return "Biggest hit, " .. R.Number(player.biggest) .. (player.biggestSpell and (" " .. player.biggestSpell) or "")
 	end, field("biggest") },
 	{ "Floor Inspector", "Most deaths", field("deaths", 2) },
-	{ "Leeroy", "Most pulls that weren't the tank's", function (player, party)
+	{ "On the Pull", "Not tank: Most pulls", function (player, party)
 		return party.tank and player ~= party.tank and player.pulls >= 3 and player.pulls or 0
 	end },
 	{ "Kill Stealer", "Most killing blows", field("kills", 5) },

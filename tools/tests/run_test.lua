@@ -216,6 +216,7 @@ function SendChatMessage(m, c) said[#said + 1] = c .. " " .. m end
 server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,Normal"
 	.. ";I,2,189,0,0,30,45,38,18,Scarlet Monastery,Tirisfal;W,2,0,18,30,40,Graveyard,34;W,2,1,165,33,43,Library,37;V,2,0,0,0,5,0,0,Normal"
 	.. ";I,3,409,1,0,60,60,60,48,Molten Core,Blackrock;V,3,0,0,0,40,0,0,40 Player"
+	.. ";I,7,608,0,2,75,77,77,75,The Violet Hold,Dalaran;V,7,0,0,2,5,0,0,Normal;I,8,532,1,1,70,70,70,70,Karazhan,Deadwind Pass;V,8,0,0,1,10,0,0,10 Player"
 	.. ";I,5,557,0,1,64,66,66,64,Mana-Tombs,Terokkar;V,5,0,0,1,5,0,0,Normal;V,5,1,1,1,5,0,0,Heroic"
 	.. ";I,6,533,1,2,80,80,80,80,Naxxramas,Dragonblight;V,6,0,0,2,10,0,0,10 Player;V,6,1,1,2,25,0,0,25 Player;V,6,101,2,0,40,0,0,40 Player"
 	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
@@ -224,7 +225,9 @@ server.bosses["2"] = "0,0,3983,0,1,Vishas;1,0,4543,0,1,Bloodmage Thalnos;2,1,397
 server.bosses["3"] = "0,0,12118,0,1,Lucifron;1,0,11502,0,1,Ragnaros"
 server.bosses["5"] = "0,0,18341,0,3,Pandemonius;1,0,18343,0,3,Tavarok;30,0,22930,0,2,Yor;2,0,18344,0,3,Nexus-Prince Shaffar"
 server.bosses["6"] = "6,0,16061,0,7,Instructor Razuvious;12,0,15928,0,7,Thaddius;14,0,15990,0,7,Kel'Thuzad"
-server.bosses["4"] = "0,0,9018,0,1,High Interrogator Gerstahn;1,1,9035,0,1,The Seven;2,1,9019,0,1,Emperor Dagran Thaurissan"
+server.bosses["7"] = "0,0,29315,0,1,First Prisoner;1,0,29316,0,1,Second Prisoner;2,0,31134,0,1,Cyanigosa"
+server.bosses["8"] = "0,0,22520,0,1,Chess Event;1,0,15690,0,1,Prince Malchezaar"
+server.bosses["4"] = "0,0,9018,0,1,High Interrogator Gerstahn;1,1,9035,0,1,The Seven;5,1,10096,0,1,Ring of Law;2,1,9019,0,1,Emperor Dagran Thaurissan"
 
 -----------------------------------------
 
@@ -795,6 +798,75 @@ is(#R.run.bosses, 3, "no Yor on normal")
 is(R.run.version, nil, "nothing to say about normal")
 R.EndRun() leave()
 server.variant = nil
+inRaid = 2
+
+-----------------------------------------
+print("bosses nobody sees dying")
+inRaid = 0
+server.killed = 0
+enter("Blackrock Depths", "party", 4)
+startFight()
+log("SWING_DAMAGE", npc(9029), "Eviscerator", "0x02", "Tank", 5, 0)
+is(R.IsFighting(boss("Ring of Law")), true, "the arena's boss is the Ring of Law")
+log("UNIT_DIED", "0x0", nil, "0x02", "Tank")
+stopFight()
+is(boss("Ring of Law").wipes, 1, "a wipe on it")
+startFight()
+log("SWING_DAMAGE", npc(9032), "Hedrum the Creeper", "0x02", "Tank", 5, 0)
+log("UNIT_DIED", "0x0", nil, npc(9032), "Hedrum the Creeper")
+is(boss("Ring of Law").killedAt, R.Elapsed(R.run), "killed at once")
+stopFight()
+R.EndRun() leave()
+-- Theldren instead: the server says so, after the 20 seconds
+enter("Blackrock Depths", "party", 4)
+startFight() run(25)
+local over = R.Elapsed(R.run)
+stopFight()
+is(boss("Ring of Law").killedAt, nil, "not credited yet")
+server.killed = 32
+run(20)
+is(boss("Ring of Law").killedAt, over, "credited late, timed to the fight")
+asked = server.sent
+startFight() run(5) stopFight() run(30)
+is(server.sent, asked, "nothing more to ask after a short fight")
+R.EndRun() leave()
+
+server.killed = 0
+enter("Karazhan", "raid", 8)
+log("UNIT_DIED", "0x0", nil, npc(21752), "Warchief Blackhand")
+server.killed = 1
+run(25)
+is(boss("Chess Event").killedAt ~= nil, true, "chess, without a fight")
+R.EndRun() leave()
+
+server.killed = 0
+enter("The Violet Hold", "party", 7)
+startFight()
+log("SWING_DAMAGE", npc(29316), "Moragg", "0x02", "Tank", 5, 0)
+log("UNIT_DIED", "0x0", nil, "0x02", "Tank")
+stopFight()
+is(boss("First Prisoner").wipes, 1, "a wipe on the first")
+startFight()
+log("SWING_DAMAGE", npc(29316, 2), "Moragg", "0x02", "Tank", 5, 0)
+log("UNIT_DIED", "0x0", nil, npc(29316, 2), "Moragg")
+stopFight()
+is(boss("First Prisoner").killedAt ~= nil and not boss("Second Prisoner").killedAt, true, "Moragg came first")
+server.killed = 2
+startFight()
+log("SWING_DAMAGE", npc(29316, 3), "Moragg", "0x02", "Tank", 5, 0)
+log("UNIT_DIED", "0x0", nil, npc(29316, 3), "Moragg")
+stopFight()
+is(boss("Second Prisoner").killedAt, nil, "he comes again after a wipe, and is still the first")
+startFight()
+log("SWING_DAMAGE", npc(29313), "Ichoron", "0x02", "Tank", 5, 0)
+stopFight()
+is(boss("Second Prisoner").killedAt, nil, "the server calls Moragg the second: not taken for Ichoron")
+log("UNIT_DIED", "0x0", nil, npc(29313), "Ichoron")
+is(boss("Second Prisoner").killedAt ~= nil, true, "Ichoron is the second")
+log("UNIT_DIED", "0x0", nil, npc(31134), "Cyanigosa")
+is(R.run.completedAt ~= nil, true, "cleared")
+R.EndRun() leave()
+server.killed = 0
 inRaid = 2
 
 -----------------------------------------
