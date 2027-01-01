@@ -1,10 +1,10 @@
-# Dungeon Recap 1.0.5
+# Dungeon Recap 1.0.6
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-1.0.5-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-1.0.6-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -68,8 +68,8 @@ Not every group stops at the final boss, so a run ends in one of these ways:
 
 Each of the five players has a column with their class, role, numbers, drops and up to three accolades:
 
-- **In gold, silver or bronze**, such as **Big Numbers** for 50%, 40% or 33% of the damage. With fewer players it
-  takes more.
+- **In gold, silver or bronze**, such as **Big Numbers** for 40%, 35% or 30% of the damage. In a group of two or
+  three it takes more.
 - **For the best at something**, such as **Last One Standing**. The rarest come first.
 - **In grey, for what went wrong**, such as **Leeroy Jenkins**: one at most, and everyone has a positive one too.
 

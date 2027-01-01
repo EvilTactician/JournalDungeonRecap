@@ -22,20 +22,20 @@ local function level(value, bronze, silver, gold)
 	return value >= gold and 3 or value >= silver and 2 or value >= bronze and 1 or nil
 end
 
--- For four who do damage besides a healer; with fewer each one's share is larger by itself.
-local function damageLevel(value, party, bronze, silver, gold)
-	local scale = 4 / max(1, party.fighters)
-	return level(value, bronze * scale, silver * scale, gold * scale)
+-- In a group of two or three it takes more, as each one's share is large by itself.
+local function damageLevel(value, party)
+	local scale = party.size >= 4 and 1 or 4 / max(1, party.fighters)
+	return level(value, 0.30 * scale, 0.35 * scale, 0.40 * scale)
 end
 
 local LEVELS = {
 	{ "I'm the Boss Now", function (player, party)
 		local part = share(player.bossDamage or 0, party.bossDamage)
-		return damageLevel(part, party, 0.30, 0.35, 0.40), percent(part) .. " of the boss damage"
+		return damageLevel(part, party), percent(part) .. " of the boss damage"
 	end },
 	{ "Big Numbers", function (player, party)
 		local part = share(player.damage, party.damage)
-		return damageLevel(part, party, 0.33, 0.40, 0.50), percent(part) .. " of the damage"
+		return damageLevel(part, party), percent(part) .. " of the damage"
 	end },
 	{ "Guardian", function (player, party)
 		if player ~= party.tank or party.size < 3 then return end

@@ -899,7 +899,8 @@ local brd = {
 	{ role = "DAMAGER", damage = 480914, taken = 60476, interrupts = 19, potions = 0 },
 }
 local by = party(brd)
-is(earned(by.P3, "Big Numbers"), nil, "31% of the damage isn't enough")
+is(earned(by.P3, "Big Numbers"), "bronze", "31% of the damage")
+is(earned(by.P4, "Big Numbers"), nil, "28%")
 is(earned(by.P1, "Guardian"), "bronze", "63% taken")
 is(earned(by.P1, "Shush!"), "silver", "62% of the interrupts")
 is(earned(by.P2, "Pocket Medic"), "bronze", "no wipes, but deaths")
@@ -909,7 +910,9 @@ for name, p in pairs(by) do print("   " .. name .. ": " .. shown(p)) end
 -- Ragefire Chasm: four players, one sheep each for two of them
 by = party({ { role = "TANK", damage = 32494, taken = 7297 }, { role = "HEALER", damage = 69, healing = 5333, taken = 279, control = 1 },
 	{ role = "DAMAGER", damage = 27161, healing = 2254, taken = 1278, interrupts = 7, potions = 4 }, { role = "DAMAGER", damage = 24928, taken = 221, control = 1 } })
-is(earned(by.P1, "Big Numbers"), nil, "38% among three")
+is(earned(by.P1, "Big Numbers"), "silver", "38%, in a group of four")
+is(earned(by.P3, "Big Numbers"), "bronze", "32%")
+is(earned(by.P4, "Big Numbers"), nil, "29%")
 is(earned(by.P1, "Guardian"), "silver", "80% taken")
 is(earned(by.P3, "Shush!"), "silver", "all of them, but few")
 is(earned(by.P2, "Pocket Medic"), "silver", "no deaths, no rescues")
@@ -941,11 +944,13 @@ for _, p in pairs(by) do
 	end
 	assert(bad <= 1 and #p.awards <= 3 and p.awards[1][3] ~= "bad")
 end
+by = party({ { role = "TANK", damage = 45 }, { role = "HEALER", healing = 5 }, { role = "DAMAGER", damage = 55 } })
+is(earned(by.P3, "Big Numbers"), nil, "55% of two isn't much")
 -- what goes first
-local four = { { role = "TANK", damage = 10, taken = 90 }, { role = "HEALER", healing = 9, deaths = 3, taken = 5 }, { role = "DAMAGER", damage = 50, bossDamage = 45, interrupts = 5, biggest = 9, taken = 3 },
-	{ role = "DAMAGER", damage = 40, control = 2, potions = 9, kills = 9, taken = 2, deaths = 1 } }
+local four = { { role = "TANK", damage = 10, taken = 90 }, { role = "HEALER", healing = 9, deaths = 3, taken = 5 }, { role = "DAMAGER", damage = 62, bossDamage = 45, interrupts = 5, biggest = 9, taken = 3 },
+	{ role = "DAMAGER", damage = 28, control = 2, potions = 9, kills = 9, taken = 2, deaths = 1 } }
 by = party(four)
-is(shown(by.P3), "I'm the Boss Now/gold, Shush!/silver, Teacher's Pet/plain", "the best level, a rare one and a second in silver")
+is(shown(by.P3), "I'm the Boss Now/gold, Big Numbers/gold, Teacher's Pet/plain", "the best level, a rare one and a second in gold")
 four[3].bossPulls = 1
 by = party(four)
 is(shown(by.P3):match(", (.*)"), "Teacher's Pet/plain, Leeroy Jenkins/bad", "a rare one before a second level")
