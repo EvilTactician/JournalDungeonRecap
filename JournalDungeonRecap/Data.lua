@@ -73,6 +73,12 @@ R.PRISONERS = { [29266] = true, [29312] = true, [29313] = true, [29314] = true, 
 local CONTROL = { 118, 28272, 28271, 61305, 61721, 6770, 2094, 1776, 3355, 60210, 19386, 19503, 5782, 5484, 6358, 710, 1098,
 	9484, 8122, 605, 2637, 339, 33786, 20066, 10326, 51514, 49203, 5246, 1513 }
 
+-- Buffs for the group that last, one rank or kind of each: matched by name. Not shouts and the like,
+-- which are cast again every fight.
+local BUFFS = { 1243, 21562, 14752, 27681, 976, 27683, 6346, 1126, 21849, 467, 1459, 23028, 61024, 61316, 19740, 19742, 20217,
+	20911, 25782, 25894, 25898, 25899 }
+local WELL_FED = 19705
+
 R.finals = {}
 for _, entry in ipairs(FINAL) do R.finals[entry] = true end
 
@@ -80,6 +86,13 @@ R.groupOf = {}
 for _, group in ipairs(GROUPS) do
 	for _, entry in ipairs(group) do R.groupOf[entry] = group end
 end
+
+R.buffs = {}
+for _, spell in ipairs(BUFFS) do
+	local name = GetSpellInfo(spell)
+	if name then R.buffs[name] = true end
+end
+R.wellFed = GetSpellInfo(WELL_FED)
 
 R.control = {}
 for _, spell in ipairs(CONTROL) do

@@ -107,7 +107,7 @@ function EasyMenu(items)
 	menuShown = table.concat(menuShown, ", ")
 end
 ModelViewLib = { Bind = function () end }
-local SPELLS = { [118] = "Polymorph", [6770] = "Sap" }
+local SPELLS = { [118] = "Polymorph", [6770] = "Sap", [1243] = "Power Word: Fortitude", [19705] = "Well Fed" }
 function GetSpellInfo(id) return SPELLS[id] end
 
 -- the group
@@ -118,8 +118,12 @@ function UnitName(u) return units[u] and units[u].name end
 function UnitClass(u) if units[u] then return units[u].class, units[u].class end end
 function UnitLevel() return 46 end
 function UnitGroupRolesAssigned(u) local r = units[u] and units[u].role return r == "TANK", r == "HEALER", r == "DAMAGER" end
-function UnitIsDeadOrGhost(u) return u == "player" and ghost end
+function UnitIsDeadOrGhost(u) return u == "player" and ghost or units[u] and units[u].dead or false end
 function UnitIsFeignDeath() return false end
+function UnitHealthMax(u) return units[u] and 1000 or 0 end
+function UnitHealth(u) return units[u] and (units[u].health or 1000) or 0 end
+function UnitPowerType(u) return units[u].class == "MAGE" and 0 or 1 end
+function UnitMana(u) return units[u].mana or 100 end function UnitManaMax() return 100 end
 function UnitAffectingCombat() return fighting end
 function InCombatLockdown() return fighting end
 local leader = "Vex"
@@ -867,6 +871,150 @@ log("UNIT_DIED", "0x0", nil, npc(31134), "Cyanigosa")
 is(R.run.completedAt ~= nil, true, "cleared")
 R.EndRun() leave()
 server.killed = 0
+inRaid = 2
+
+-----------------------------------------
+print("accolades")
+local function shown(p) local out = {} for _, a in ipairs(p.awards) do out[#out + 1] = a[1] .. "/" .. a[3] end return table.concat(out, ", ") end
+local function earned(p, name) for _, a in ipairs(p.earned) do if a[1] == name then return a[3] end end end
+local function party(players, fields)
+	local test = { players = {}, drops = {}, wipes = 0 }
+	for i, p in ipairs(players) do
+		local record = { damage = 0, healing = 0, overheal = 0, taken = 0, interrupts = 0, control = 0, dispels = 0, potions = 1, deaths = 0,
+			kills = 0, pulls = 0, biggest = 0, name = "P" .. i, class = "MAGE" }
+		for k, v in pairs(p) do record[k] = v end
+		test.players[i] = record
+	end
+	for k, v in pairs(fields or {}) do test[k] = v end
+	local by = {}
+	for _, p in ipairs((R.Party(test))) do by[p.name] = p end
+	return by
+end
+-- Blackrock Depths, 31 December
+local brd = {
+	{ role = "TANK", damage = 819820, healing = 5735, taken = 298592, interrupts = 74, biggest = 1362 },
+	{ role = "HEALER", damage = 37140, healing = 436787, taken = 27141 },
+	{ role = "DAMAGER", damage = 1041454, taken = 27773, interrupts = 6, potions = 13 },
+	{ role = "DAMAGER", damage = 945384, healing = 2118, taken = 59805, interrupts = 20, deaths = 2 },
+	{ role = "DAMAGER", damage = 480914, taken = 60476, interrupts = 19, potions = 0 },
+}
+local by = party(brd)
+is(earned(by.P3, "Big Numbers"), "bronze", "31% of the damage")
+is(earned(by.P4, "Big Numbers"), nil, "28%")
+is(earned(by.P1, "Guardian"), "bronze", "63% taken")
+is(earned(by.P1, "Shush!"), "silver", "62% of the interrupts")
+is(earned(by.P2, "Pocket Medic"), "bronze", "no wipes, but deaths")
+is(earned(by.P5, "Undergeared"), "bad", "14% of the damage")
+is(earned(by.P4, "Undergeared"), nil, "only the lowest")
+for name, p in pairs(by) do print("   " .. name .. ": " .. shown(p)) end
+-- Ragefire Chasm: four players, one sheep each for two of them
+by = party({ { role = "TANK", damage = 32494, taken = 7297 }, { role = "HEALER", damage = 69, healing = 5333, taken = 279, control = 1 },
+	{ role = "DAMAGER", damage = 27161, healing = 2254, taken = 1278, interrupts = 7, potions = 4 }, { role = "DAMAGER", damage = 24928, taken = 221, control = 1 } })
+is(earned(by.P1, "Big Numbers"), "silver", "38%, in a group of four")
+is(earned(by.P3, "Big Numbers"), "bronze", "32%")
+is(earned(by.P4, "Big Numbers"), nil, "29%")
+is(earned(by.P1, "Guardian"), "silver", "80% taken")
+is(earned(by.P3, "Shush!"), "silver", "all of them, but few")
+is(earned(by.P2, "Pocket Medic"), "silver", "no deaths, no rescues")
+is(earned(by.P3, "Spare Bandages"), "plain", "30% of the healing")
+is(earned(by.P4, "Undergeared"), nil, "a bit behind isn't undergeared")
+for name, p in pairs(by) do print("   " .. name .. ": " .. shown(p)) end
+-- the rest
+by = party({ { role = "TANK", taken = 9000, melee = 4000, damage = 10 }, { role = "HEALER", healing = 50, overheal = 50, rescues = 3 },
+	{ role = "DAMAGER", taken = 5000, melee = 3000, fire = 1200, health = 1000, damage = 90, hits = 100, crits = 30, deaths = 0, bossPulls = 2, control = 3, strikes = 100, misses = 9 },
+	{ role = "DAMAGER", taken = 3000, melee = 2000, fire = 800, health = 1000, damage = 80, hits = 50, crits = 20, control = 3, fell = 300, sat = 3, fought = 6, petDamage = 40 } })
+is(earned(by.P1, "Unimposing"), "bad", "the others took most")
+is(earned(by.P2, "Overachiever"), "bad", "half wasted")
+is(earned(by.P2, "Pocket Medic"), "gold", "three rescues")
+is(earned(by.P2, "Clutch"), nil, "not for the healer")
+is(earned(by.P3, "Accidental Tank"), "plain", "a third of the melee")
+is(earned(by.P3, "Stood in the Fire"), "bad", "the tank left out")
+is(earned(by.P3, "Leeroy Jenkins"), "bad", "pulled a boss")
+is(earned(by.P3, "Swing and a Miss"), "bad", "9%")
+is(earned(by.P3, "Critical Roll"), "plain", "most crits")
+is(earned(by.P4, "Loaded Dice"), "plain", "best chance")
+is(earned(by.P3, "Sheepdog") == "plain" and earned(by.P4, "Sheepdog"), "plain", "tied: both")
+is(earned(by.P4, "Mind the Gap"), "bad", "fell")
+is(earned(by.P4, "AFK"), "bad", "a third")
+is(earned(by.P4, "Pet Project"), "plain", "half by the pet")
+for _, p in pairs(by) do
+	local bad = 0
+	for i, a in ipairs(p.awards) do
+		if a[3] == "bad" then bad = bad + 1 is(i, #p.awards, "a negative one comes last") end
+	end
+	assert(bad <= 1 and #p.awards <= 3 and p.awards[1][3] ~= "bad")
+end
+by = party({ { role = "TANK", damage = 45 }, { role = "HEALER", healing = 5 }, { role = "DAMAGER", damage = 55 } })
+is(earned(by.P3, "Big Numbers"), nil, "55% of two isn't much")
+-- what goes first
+local four = { { role = "TANK", damage = 10, taken = 90 }, { role = "HEALER", healing = 9, deaths = 3, taken = 5 }, { role = "DAMAGER", damage = 62, bossDamage = 45, interrupts = 5, biggest = 9, taken = 3 },
+	{ role = "DAMAGER", damage = 28, control = 2, potions = 9, kills = 9, taken = 2, deaths = 1 } }
+by = party(four)
+is(shown(by.P3), "I'm the Boss Now/gold, Big Numbers/gold, Teacher's Pet/plain", "the best level, a rare one and a second in gold")
+four[3].bossPulls = 1
+by = party(four)
+is(shown(by.P3):match(", (.*)"), "Teacher's Pet/plain, Leeroy Jenkins/bad", "a rare one before a second level")
+is(shown(by.P4), "Sheepdog/plain, Walking Apothecary/plain, Kill Stealer/plain", "uncommon, then common")
+by = party({ { role = "TANK", damage = 5, taken = 5 }, { deaths = 3, potions = 0, name = "Poor" } })
+is(by.Poor.awards[1][1], "Moral Support", "always a positive one")
+is(by.Poor.awards[2][1], "Forgot the Potion", "and its negative one")
+
+-- what they go by, from the log
+inRaid = 0
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+run(10)
+local p = R.run.players
+startFight()
+log("SWING_DAMAGE", npc(7273), "Gahz'rilla", "0x04", "Mage", 30, 0, 1)
+is(p["0x04"].bossPulls, 1, "the mage was hit by the boss first")
+log("SPELL_DAMAGE", "0x04", "Mage", npc(7273), "Gahz'rilla", 1, "Fireball", 4, 200, 50, 4, 0, 0, 0, 1)
+log("SPELL_PERIODIC_DAMAGE", "0x04", "Mage", npc(7273), "Gahz'rilla", 1, "Fireball", 4, 20, 0, 4, 0, 0, 0, 1)
+log("SPELL_MISSED", "0x04", "Mage", npc(7273), "Gahz'rilla", 1, "Fireball", 4, "RESIST")
+log("SPELL_MISSED", "0x04", "Mage", npc(7273), "Gahz'rilla", 1, "Fireball", 4, "IMMUNE")
+log("SWING_DAMAGE", units.partypet4.guid, "Cat", npc(7273), "Gahz'rilla", 50, 0)
+is(p["0x04"].bossDamage, 170, "damage to a boss")
+is(p["0x04"].hits .. p["0x04"].crits .. p["0x04"].strikes .. p["0x04"].misses, "1121", "hits, crits, attacks, misses")
+is(p["0x05"].petDamage, 50, "the pet's")
+log("SPELL_DAMAGE", npc(7273), "Gahz'rilla", "0x04", "Mage", 1, "Icicle", 16, 70, 0)
+log("SPELL_DAMAGE", npc(7273), "Gahz'rilla", "0x04", "Mage", 1, "Strike", 1, 7, 0)
+log("ENVIRONMENTAL_DAMAGE", "0x0", nil, "0x04", "Mage", "FALLING", 9)
+log("ENVIRONMENTAL_DAMAGE", "0x0", nil, "0x04", "Mage", "LAVA", 5)
+is(p["0x04"].melee .. "," .. p["0x04"].fire .. "," .. p["0x04"].fell, "30,75,9", "kinds of damage taken")
+units.party1.health = 150
+log("SPELL_HEAL", "0x03", "Heals", "0x02", "Tank", 1, "Wave", 8, 300, 0, 0, 1)
+log("SPELL_HEAL", "0x03", "Heals", "0x02", "Tank", 1, "Wave", 8, 300, 0, 0, nil)
+is(p["0x03"].rescues, 1, "one rescue, not one per heal")
+units.party1.health = nil
+log("SPELL_RESURRECT", "0x03", "Heals", "0x02", "Tank", 1, "Ancestral Spirit", 8)
+is(p["0x03"].resurrects, 1, "resurrection")
+log("SPELL_CAST_SUCCESS", "0x03", "Heals", "0x02", "Tank", 1244, "Power Word: Fortitude", 2)
+log("SPELL_CAST_SUCCESS", "0x03", "Heals", "0x03", "Heals", 2374, "Lesser Defense", 1)
+log("SPELL_AURA_APPLIED", "0x03", "Heals", "0x03", "Heals", 19705, "Well Fed", 1, "BUFF")
+is(p["0x03"].buffs .. p["0x03"].prepared, "12", "a buff cast; an elixir and food")
+units.party3.mana = 5 run(5) is(p["0x04"].dry, 1, "out of mana once")
+units.party3.mana = 50 run(2) units.party3.mana = 5 run(2) is(p["0x04"].dry, 2, "and again")
+units.party3.mana = nil
+log("SWING_DAMAGE", npc(7273), "Gahz'rilla", "0x04", "Mage", 1, 0, 1)
+for _, u in ipairs({ "party1", "party2", "party4" }) do units[u].dead = true end
+ghost = true run(3)
+log("PARTY_KILL", "0x04", "Mage", npc(7273), "Gahz'rilla")
+is(p["0x04"].bossKills, 1, "the last blow on a boss")
+stopFight()
+is(p["0x04"].lastStands, 1, "last one standing")
+for _, u in ipairs({ "party1", "party2", "party4" }) do units[u].dead = nil end
+ghost = false
+run(10)
+local fought, sat = p["0x04"].fought, p["0x01"].sat
+for _ = 1, 4 do log("SWING_DAMAGE", "0x04", "Mage", npc(5645), "Troll", 5, 0) run(3) end
+run(10)
+log("SWING_DAMAGE", "0x02", "Tank", npc(5645), "Troll", 5, 0)
+is(p["0x04"].fought - fought, 1, "who did their bit")
+is(p["0x01"].sat - sat, 1, "and who didn't")
+run(10)
+log("SWING_DAMAGE", "0x02", "Tank", npc(5645), "Troll", 5, 0)
+is(p["0x01"].sat - sat, 1, "a single blow isn't a fight to sit out")
+R.EndRun() leave()
 inRaid = 2
 
 -----------------------------------------

@@ -147,14 +147,20 @@ function R.Box(frame, kind)
 	if kind == "card" then
 		frame:SetBackdropColor(0.13, 0.11, 0.09, 0.95)
 		frame:SetBackdropBorderColor(0.36, 0.28, 0.18)
-	elseif kind == "award" then
-		frame:SetBackdropColor(0.23, 0.165, 0.08, 1)
-		frame:SetBackdropBorderColor(0.60, 0.44, 0.21)
 	else
 		frame:SetBackdropColor(0.08, 0.07, 0.06, 0.95)
 		frame:SetBackdropBorderColor(0.62, 0.46, 0.25)
 	end
 end
+
+-- The accolades': background, border and name.
+R.AWARD_LOOK = {
+	gold = { { 0.25, 0.18, 0.07 }, { 0.85, 0.65, 0.25 }, { 0.96, 0.81, 0.45 } },
+	silver = { { 0.165, 0.176, 0.192 }, { 0.62, 0.66, 0.70 }, { 0.89, 0.91, 0.94 } },
+	bronze = { { 0.24, 0.12, 0.05 }, { 0.78, 0.43, 0.16 }, { 0.96, 0.67, 0.40 } },
+	plain = { { 0.165, 0.137, 0.106 }, { 0.38, 0.32, 0.23 }, { 0.94, 0.90, 0.83 } },
+	bad = { { 0.11, 0.106, 0.098 }, { 0.36, 0.345, 0.32 }, { 0.74, 0.72, 0.69 } },
+}
 
 function R.Label(parent, font, color, justify)
 	local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")

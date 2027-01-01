@@ -68,23 +68,33 @@ local function createColumn()
 		card:SetHeight(AWARD - 2)
 		card:SetPoint("TOPLEFT", column, "TOPLEFT", 8, -110 - (i - 1) * AWARD)
 		card:SetPoint("RIGHT", column, "RIGHT", -8, 0)
-		R.Box(card, "award")
+		R.Box(card)
 		card.name = R.Label(card, "GameFontNormal", R.GOLD)
 		card.name:SetPoint("TOPLEFT", card, "TOPLEFT", 7, -5)
 		card.why = R.Label(card, "JournalDungeonRecapFontTiny", { 0.85, 0.79, 0.69 })
 		card.why:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 7, 5)
 		card.why:SetPoint("RIGHT", card, "RIGHT", -4, 0)
 		card.why:SetHeight(11)
-		card:EnableMouse(true)
-		card:SetScript("OnEnter", function (self)
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(self.name:GetText())
-			GameTooltip:AddLine(self.why:GetText(), 1, 1, 1)
-			GameTooltip:Show()
-		end)
-		card:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		column.awards[i] = card
 	end
+	-- All they earned. The window can still be dragged by it.
+	column:EnableMouse(true)
+	column:RegisterForDrag("LeftButton")
+	column:SetScript("OnDragStart", function ()
+		GameTooltip:Hide()
+		window:StartMoving()
+	end)
+	column:SetScript("OnDragStop", function () window:GetScript("OnDragStop")(window) end)
+	column:SetScript("OnEnter", function (self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(self.player.name)
+		for _, award in ipairs(self.player.earned) do
+			local color = R.AWARD_LOOK[award[3]][3]
+			GameTooltip:AddDoubleLine(award[1], award[2], color[1], color[2], color[3], unpack(R.MUTED))
+		end
+		GameTooltip:Show()
+	end)
+	column:SetScript("OnLeave", function () GameTooltip:Hide() end)
 
 	column.stats = {}
 	for i, stat in ipairs(STATS) do
@@ -300,6 +310,7 @@ local function create()
 		for i, column in ipairs(self.columns) do
 			local player = list[i]
 			if player then
+				column.player = player
 				column:ClearAllPoints()
 				column:SetPoint("TOPLEFT", self, "TOPLEFT", PAD + left + (i - 1) * (COLUMN + GAP), -HEAD)
 				R.SetClassIcon(column.ring, player.class)
@@ -315,6 +326,10 @@ local function create()
 					if award then
 						card.name:SetText(award[1])
 						card.why:SetText(award[2])
+						local look = R.AWARD_LOOK[award[3]]
+						card:SetBackdropColor(unpack(look[1]))
+						card:SetBackdropBorderColor(unpack(look[2]))
+						card.name:SetTextColor(unpack(look[3]))
 						card:Show()
 					else
 						card:Hide()
@@ -442,7 +457,7 @@ function R.ExampleRun()
 		run.kills[i] = { i, b[2] }
 	end
 	local players = {
-		{ "Gorgrok", "WARRIOR", "TANK", 47200, 0, 118300, 9, 0, 1, 0, 612, "Shield Slam" },
+		{ "Gorgrok", "WARRIOR", "TANK", 47200, 0, 165000, 9, 0, 1, 0, 612, "Shield Slam" },
 		{ "Zulmar", "SHAMAN", "HEALER", 6100, 142600, 6400, 11, 0, 3, 1, 340, "Lightning Bolt" },
 		{ UnitName("player"), select(2, UnitClass("player")), "DAMAGER", 138400, 1900, 21700, 14, 7, 4, 0, 1404, "Eviscerate" },
 		{ "Malakor", "MAGE", "DAMAGER", 121900, 0, 14200, 5, 12, 2, 2, 1530, "Pyroblast" },
@@ -452,6 +467,18 @@ function R.ExampleRun()
 		run.players[i] = { name = p[1], class = p[2], role = p[3], damage = p[4], healing = p[5], taken = p[6], interrupts = p[7],
 			control = p[8], potions = p[9], deaths = p[10], biggest = p[11], biggestSpell = p[12], overheal = p[5] / 5, dispels = 0,
 			kills = i * 7, pulls = 0 }
+	end
+	-- What the accolades go by, besides.
+	local more = {
+		{ bossDamage = 21000, melee = 84000, fire = 30000, hits = 900, crits = 90 },
+		{ bossDamage = 2000, melee = 3000, fire = 3000, rescues = 4, resurrects = 3, hits = 400, crits = 60 },
+		{ bossDamage = 61000, melee = 12000, fire = 8000, hits = 1400, crits = 310, bossPulls = 1 },
+		{ bossDamage = 38000, melee = 5000, fire = 9200, hits = 600, crits = 150 },
+		{ bossDamage = 30000, melee = 5800, fire = 3000, hits = 800, crits = 170, petDamage = 44000 },
+	}
+	for i, fields in ipairs(more) do
+		for name, value in pairs(fields) do run.players[i][name] = value end
+		run.players[i].health = 3000
 	end
 	local items = { { 1, 9476, "Big Bad Pauldrons" }, { 1, 9478, "Ripsaw" }, { 1, 9640, "Vice Grips" }, { 3, 9379, "Sang'thraze the Deflector" },
 		{ 3, 9470, "Bad Mojo Mask" }, { 2, 9639, "The Hand of Antu'sul" }, { 4, 9484, "Spellshock Leggings" } }
