@@ -8,7 +8,8 @@
 -- is over once you don't come back. One left for good before the final boss is unfinished.
 --
 -- In a dungeon with wings those you've fought in or picked count (run.tracked), or all before that.
--- Going into another one within RESUME carries on the same run.
+-- Going into another one within RESUME carries on the same run. The Dungeon Finder sends you to one
+-- wing at a time: there each is a dungeon of its own, and every time you queue a run of its own.
 --
 -- R.run is the run being tracked. It lives in the character's saved variables, so a /reload keeps it.
 
@@ -90,7 +91,7 @@ end
 
 -- Whether there are wings to go on into: bosses alive in those that don't count yet.
 function R.MoreWings(run)
-	if not run.wings then return false end
+	if not run.wings or run.finder then return false end
 	for _, boss in ipairs(run.bosses) do
 		if not boss.rare and not boss.killedAt and not R.InScope(run, boss) then return true end
 	end
@@ -178,8 +179,9 @@ function R.IsFullClear(run)
 	return true
 end
 
--- A wing you've killed or are fighting a boss in can't be left out.
+-- A wing you've killed or are fighting a boss in, or queued for, can't be left out.
 function R.WingFought(run, wing)
+	if run.queued == wing then return true end
 	for _, kill in ipairs(run.kills) do
 		local boss = R.BossByKey(run, kill[1])
 		if boss and boss.wing == wing then return true end
@@ -293,7 +295,13 @@ local function buildBosses(run, inst, variant, list)
 	run.wings = nil
 	if #inst.wings > 1 and not R.WHOLE[inst.map] then
 		run.wings = {}
-		for _, wing in ipairs(inst.wings) do run.wings[wing.index] = wing.name end
+		for _, wing in ipairs(inst.wings) do
+			run.wings[wing.index] = wing.name
+			if run.finder and wing.lfgId == run.finderId then
+				run.queued = wing.index
+				run.tracked[wing.index] = true
+			end
+		end
 	end
 	markFinals(run)
 	indexBosses(run)
@@ -552,6 +560,40 @@ local function instanceKey()
 	return name .. ":" .. kind .. ":" .. (difficulty or 1), name, kind, difficultyName, players
 end
 
+-- The Dungeon Finder's group: what it's for, as the window that says it's ready told. For a random
+-- dungeon that's no wing's id, and the first boss you fight tells.
+local proposed
+local function onProposal()
+	local exists, _, id = GetLFGProposal()
+	if not exists then return end
+	local run = R.run
+	-- Someone to fill a place in the group you're in isn't another dungeon.
+	local filling = IsPartyLFG() and run and run.finder and not R.FinalDead(run)
+	proposed = not filling and id or nil
+end
+R.On("LFG_PROPOSAL_SHOW", onProposal)
+R.On("LFG_PROPOSAL_UPDATE", onProposal)
+R.On("LFG_PROPOSAL_FAILED", function () proposed = nil end)
+R.On("LFG_PROPOSAL_SUCCEEDED", function ()
+	if not proposed then return end
+	local last = R.char.finder
+	R.char.finder = { id = proposed, count = (last and last.count or 0) + 1 }
+	R.char.ended, proposed = nil, nil
+end)
+
+local function finderGroup()
+	return IsPartyLFG() and (R.char.finder or { count = 0 }) or nil
+end
+
+-- Whether you came in for something else than this run: queued again, or on foot after the Dungeon
+-- Finder. Only once you've been outside, as after logging in the group isn't known yet.
+local function queuedAgain(run)
+	if not run.wings then return false end
+	local finder = finderGroup()
+	if finder then return run.finder ~= finder.count end
+	return run.finder ~= nil and run.left == true
+end
+
 local function track(run)
 	R.char.current = run
 	R.run = run
@@ -574,7 +616,9 @@ startRun = function (fresh)
 	local key, name, kind, difficulty = instanceKey()
 	if not key then return end
 	if R.run then R.CloseRun() end
+	local finder = finderGroup()
 	local run = {
+		finder = finder and finder.count, finderId = finder and finder.id,
 		key = key, name = name, kind = kind, difficulty = difficulty,
 		-- Upper Blackrock Spire is a dungeon done as a raid.
 		raid = kind == "raid" or GetNumRaidMembers() > 0,
@@ -695,7 +739,7 @@ local function whereAmI()
 	if key then
 		if R.char.ended == key then return end
 		R.char.ended = nil
-		if run and run.key == key and not run.unfinished then
+		if run and run.key == key and not run.unfinished and not queuedAgain(run) then
 			R.run = run
 			if run.since then
 				-- Back from a corpse run: nothing stopped.

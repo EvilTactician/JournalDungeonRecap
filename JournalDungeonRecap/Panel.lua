@@ -59,6 +59,7 @@ end
 
 local function wingTip(run, wing)
 	if not run.tracked[wing] then return "Click to count this wing. Fighting one of its bosses does it too.", true end
+	if run.queued == wing then return "This wing counts: you queued for it." end
 	if R.WingFought(run, wing) then return "This wing counts: you've fought here." end
 	return "Click to leave this wing out.", true
 end
@@ -307,7 +308,7 @@ local function create()
 		end
 
 		local wing
-		if run.wings and #run.bosses > 0 then
+		if run.wings and #run.bosses > 0 and not run.finder then
 			local full = R.IsFullClear(run)
 			local row = choice("Full clear", "", full and R.GOLD or R.MUTED, R.ToggleFullClear, fullTip)
 			row.box:Show()
@@ -315,7 +316,8 @@ local function create()
 		end
 		for _, boss in ipairs(run.bosses) do
 			local counts = R.InScope(run, boss)
-			if run.wings and not boss.rare and boss.wing ~= wing then
+			-- Through the Dungeon Finder there's no going to the other wings.
+			if run.wings and not boss.rare and boss.wing ~= wing and (counts or not run.finder) then
 				wing = boss.wing
 				local down, all = 0, 0
 				for _, other in ipairs(run.bosses) do

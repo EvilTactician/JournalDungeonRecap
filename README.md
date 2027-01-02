@@ -1,10 +1,10 @@
-# Dungeon Recap 1.0.7
+# Dungeon Recap 1.0.8
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-1.0.7-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-1.0.8-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -53,6 +53,10 @@ first boss you fight, only that boss's wing counts.
   Anyone else's only change their own panel.
 - Cleared a wing? The results open when you leave, and going into another wing within half an hour carries on
   the same run. To keep them apart, end the run first.
+
+Through the **Dungeon Finder** each of those wings is a dungeon of its own, as it sends you to one at a time. The panel
+only lists the wing you queued for, leaving once it's done ends the run, and queueing again starts a new one. In a
+random dungeon the addon learns the wing from the first boss you fight.
 
 Blackrock Depths and Maraudon are one list, as you walk through them in one go.
 

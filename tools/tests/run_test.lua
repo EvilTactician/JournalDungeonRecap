@@ -171,6 +171,9 @@ local place = { "Orgrimmar", "none", 1, "", 0 }
 function GetInstanceInfo() return unpack(place) end
 function IsInInstance() return place[2] ~= "none", place[2] end
 function RequestRaidInfo() end
+local lfgParty, lfgProposal = nil, nil
+function IsPartyLFG() return lfgParty end
+function GetLFGProposal() if lfgProposal then return true, 1, lfgProposal end end
 
 -----------------------------------------
 -- the server
@@ -658,6 +661,113 @@ is(R.IsCleared(R.run), true, "and then it's cleared")
 R.EndRun()
 is(R.run, nil, "ended outside")
 is(latest().unfinished, nil, "as cleared")
+
+-----------------------------------------
+print("wings through the Dungeon Finder")
+local function queueFor(lfgId)
+	lfgProposal = lfgId
+	fire("LFG_PROPOSAL_SHOW") fire("LFG_PROPOSAL_UPDATE")
+	lfgProposal = nil
+	fire("LFG_PROPOSAL_SUCCEEDED")
+	lfgParty = 1
+end
+local function onPanel()
+	R.ShowPanel() run(2)
+	local shows = {}
+	for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+	return shows
+end
+server.killed = 0
+JournalDungeonRecapResults:Hide()
+saved = #R.db.history
+queueFor(165)
+enter("Scarlet Monastery", "party", 2)
+is(select(2, R.CountBosses(R.run)), 2, "only the wing queued for")
+is(R.run.tracked[1] and not R.run.tracked[0], true, "the Library")
+R.ToggleWing(R.run, 1)
+is(R.run.tracked[1], true, "and it can't be left out")
+log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+server.killed = 8
+local east = R.run
+fire("PLAYER_LOGOUT") R.run = nil lfgParty = nil
+fire("PLAYER_ENTERING_WORLD") run(3)
+is(R.run, east, "a reload, before the group is known")
+lfgParty = 1
+leave()
+is(#R.db.history, saved, "one alive: out and in again is allowed")
+enter("Scarlet Monastery", "party", 2)
+is(R.run, east, "the same run")
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+server.killed = 12
+run(12) leave()
+is(R.run, nil, "over on leaving, no waiting for another wing")
+is(#R.db.history, saved + 1, "and saved")
+is(JournalDungeonRecapResults.shown, true, "with its results")
+-- the same group again, in the same copy
+queueFor(18)
+enter("Scarlet Monastery", "party", 2)
+is(#R.run.kills, 0, "a run of its own")
+is(R.CountBosses(R.run), 0, "without the other wing's kills")
+is(select(2, R.CountBosses(R.run)), 2, "only the Graveyard")
+-- the last boss dead, then straight on from inside, without having been outside
+log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
+local graveyard = R.run
+server.killed = 0
+queueFor(165)
+enter("Scarlet Monastery", "party", 2)
+is(latest(), graveyard, "from inside too: the last one is saved")
+is(R.run.tracked[1] and not R.run.tracked[0], true, "and the Library is on")
+-- someone filling a place
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+server.killed = 4
+local filled = R.run
+queueFor(165)
+leave() enter("Scarlet Monastery", "party", 2)
+is(R.run, filled, "a new member isn't a new run")
+-- an unfinished one, the group dropped, and another queue
+leave()
+lfgParty = nil
+queueFor(18)
+server.killed = 0
+enter("Scarlet Monastery", "party", 2)
+is(latest(), filled, "dropped: saved")
+is(latest().unfinished, true, "as unfinished")
+is(R.run.tracked[0] and not R.run.tracked[1], true, "the Graveyard")
+R.EndRun() leave()
+-- a random dungeon: the first boss tells
+queueFor(258)
+enter("Scarlet Monastery", "party", 2)
+is(select(2, R.CountBosses(R.run)), 4, "not known yet")
+log("SWING_DAMAGE", "0x02", "Tank", npc(3974), "Loksey", 5, 0)
+is(select(2, R.CountBosses(R.run)), 2, "the Library")
+local shows = onPanel()
+is(shows["Library"], true, "its wing in the panel")
+is(shows["Graveyard"] or shows["Full clear"], nil, "the others aren't")
+log("SWING_DAMAGE", "0x02", "Tank", npc(3983), "Vishas", 5, 0)
+is(select(2, R.CountBosses(R.run)), 4, "walked on into the next: both")
+R.EndRun() leave()
+-- on foot after that
+queueFor(165)
+enter("Scarlet Monastery", "party", 2)
+log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
+leave()
+lfgParty = nil
+enter("Scarlet Monastery", "party", 2)
+is(select(2, R.CountBosses(R.run)), 4, "on foot: every wing")
+is(onPanel()["Full clear"], true, "and the full clear")
+R.EndRun() leave()
+-- one dungeon stays one run
+queueFor(30)
+server.killed = 0
+enter("Blackrock Depths", "party", 4)
+local depths = R.run
+is(R.run.wings, nil, "Blackrock Depths has no wings here either")
+leave()
+queueFor(276)
+enter("Blackrock Depths", "party", 4)
+is(R.run, depths, "and carries on")
+R.EndRun() leave()
+lfgParty = nil
 
 -----------------------------------------
 print("the leader picks the wings")
