@@ -31,6 +31,21 @@ local RESCUE_GAP = 10         -- seconds before the same one can be rescued agai
 local DRY, WET = 0.10, 0.30   -- out of mana below the one, until above the other
 local LONG = 6                -- a fight that counts for who sat out
 
+-- The level they came with and the one they have now.
+local function noteLevel(player, unit)
+	local level = UnitLevel(unit) or 0
+	if level <= 0 then return end
+	player.level = player.level or level
+	player.level2 = max(player.level2 or level, level)
+end
+
+-- On leaving or ending the run, for what the last kill gave.
+function R.NoteLevels(run)
+	for guid, unit in pairs(units) do
+		if run.players[guid] and UnitGUID(unit) == guid then noteLevel(run.players[guid], unit) end
+	end
+end
+
 local function addMember(run, unit, pet)
 	local guid = UnitGUID(unit)
 	if not guid then return end
@@ -46,6 +61,7 @@ local function addMember(run, unit, pet)
 	-- Each time: a run started with an older version goes on too.
 	for _, field in ipairs(FIELDS) do player[field] = player[field] or 0 end
 	player.health = max(player.health, UnitHealthMax(unit) or 0)
+	noteLevel(player, unit)
 	units[guid] = unit
 	local name = UnitName(unit)
 	if name and name ~= UNKNOWN then player.name = name end
@@ -95,8 +111,10 @@ R.OnRun("PLAYER_REGEN_ENABLED", membersSoon)
 -- 0xF130 or 0xF150 (vehicles), six digits of creature entry, six of the spawn.
 local function findBoss(guid, name)
 	local kind = guid:sub(1, 5)
-	local boss = (kind == "0xF13" or kind == "0xF15") and R.FindBoss(tonumber(guid:sub(7, 12), 16), name) or false
+	local entry = (kind == "0xF13" or kind == "0xF15") and tonumber(guid:sub(7, 12), 16)
+	local boss = entry and R.FindBoss(entry, name) or false
 	bossOf[guid] = boss
+	if entry and not boss and R.WING_OF[entry] then R.SawCreature(R.WING_OF[entry]) end
 	return boss
 end
 

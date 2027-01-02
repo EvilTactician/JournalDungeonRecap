@@ -116,7 +116,7 @@ local ghost, fighting = false, false
 function UnitGUID(u) return u and units[u] and units[u].guid end
 function UnitName(u) return units[u] and units[u].name end
 function UnitClass(u) if units[u] then return units[u].class, units[u].class end end
-function UnitLevel() return 46 end
+function UnitLevel(u) return units[u] and (units[u].level or 46) or 0 end
 function UnitGroupRolesAssigned(u) local r = units[u] and units[u].role return r == "TANK", r == "HEALER", r == "DAMAGER" end
 function UnitIsDeadOrGhost(u) return u == "player" and ghost or units[u] and units[u].dead or false end
 function UnitIsFeignDeath() return false end
@@ -171,6 +171,9 @@ local place = { "Orgrimmar", "none", 1, "", 0 }
 function GetInstanceInfo() return unpack(place) end
 function IsInInstance() return place[2] ~= "none", place[2] end
 function RequestRaidInfo() end
+local lfgParty, lfgProposal = nil, nil
+function IsPartyLFG() return lfgParty end
+function GetLFGProposal() if lfgProposal then return true, 1, lfgProposal end end
 
 -----------------------------------------
 -- the server
@@ -223,9 +226,11 @@ server.instances = "I,1,209,0,0,44,54,46,24,Zul'Farrak,Tanaris;V,1,0,0,0,5,0,0,N
 	.. ";I,7,608,0,2,75,77,77,75,The Violet Hold,Dalaran;V,7,0,0,2,5,0,0,Normal;I,8,532,1,1,70,70,70,70,Karazhan,Deadwind Pass;V,8,0,0,1,10,0,0,10 Player"
 	.. ";I,5,557,0,1,64,66,66,64,Mana-Tombs,Terokkar;V,5,0,0,1,5,0,0,Normal;V,5,1,1,1,5,0,0,Heroic"
 	.. ";I,6,533,1,2,80,80,80,80,Naxxramas,Dragonblight;V,6,0,0,2,10,0,0,10 Player;V,6,1,1,2,25,0,0,25 Player;V,6,101,2,0,40,0,0,40 Player"
-	.. ";I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
+	.. ";I,9,229,0,0,55,60,60,55,Lower Blackrock Spire,Blackrock;V,9,0,0,0,5,0,0,Normal;I,10,229,1,0,58,60,60,58,Upper Blackrock Spire,Blackrock;V,10,0,0,0,10,0,0,10 Player;I,4,230,0,0,48,60,54,30,Blackrock Depths,Blackrock;W,4,0,30,48,56,Prison,54;W,4,1,276,52,60,Upper City,58;V,4,0,0,0,5,0,0,Normal"
 server.bosses["1"] = "0,0,7795,0,1,Velratha;1,0,7273,0,1,Gahz'rilla;2,0,7267,0,1,Chief Ukorz Sandscalp;3,0,7271,0,1,Zum'rah;100,255,10080,1,1,Sandarr"
 server.bosses["2"] = "0,0,3983,0,1,Vishas;1,0,4543,0,1,Bloodmage Thalnos;2,1,3974,0,1,Loksey;3,1,6487,0,1,Arcanist Doan"
+server.bosses["9"] = "0,0,9196,0,1,Omokk;1,0,9568,0,1,Wyrmthalak"
+server.bosses["10"] = "5,0,9816,0,1,Emberseer;6,0,10363,0,1,Drakkisath"
 server.bosses["3"] = "0,0,12118,0,1,Lucifron;1,0,11502,0,1,Ragnaros"
 server.bosses["5"] = "0,0,18341,0,3,Pandemonius;1,0,18343,0,3,Tavarok;30,0,22930,0,2,Yor;2,0,18344,0,3,Nexus-Prince Shaffar"
 server.bosses["6"] = "6,0,16061,0,7,Instructor Razuvious;12,0,15928,0,7,Thaddius;14,0,15990,0,7,Kel'Thuzad"
@@ -572,129 +577,256 @@ is(R.run ~= nil, true, "starts again next time")
 leave()
 
 -----------------------------------------
-print("wings")
-enter("Scarlet Monastery", "party", 2)
-is(select(2, R.CountBosses(R.run)), 4, "all wings before a fight")
-log("SWING_DAMAGE", "0x02", "Tank", npc(3974), "Loksey", 5, 0)
-is(select(2, R.CountBosses(R.run)), 2, "only the Library")
-log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
-log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
+print("each wing is a dungeon of its own")
+local function queueFor(lfgId)
+	lfgProposal = lfgId
+	fire("LFG_PROPOSAL_SHOW") fire("LFG_PROPOSAL_UPDATE")
+	lfgProposal = nil
+	fire("LFG_PROPOSAL_SUCCEEDED")
+	lfgParty = 1
+end
+local function onPanel()
+	R.ShowPanel() run(2)
+	local shows = {}
+	for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
+	return shows
+end
+local function hit(entry, n) log("SWING_DAMAGE", "0x02", "Tank", npc(entry, n), "x", 5, 0) end
+local function dies(entry) log("UNIT_DIED", "0x0", nil, npc(entry), "x") end
+local function into() enter("Scarlet Monastery", "party", 2) end
+local LOKSEY, DOAN, VISHAS, THALNOS, HOUND, SPIRIT, MONK = 3974, 6487, 3983, 4543, 4304, 4308, 4540
+
+-- on foot: the first enemy tells
+JournalDungeonRecapResults:Hide()
+into()
+is(R.Name(R.run), "Scarlet Monastery", "not known yet")
+is(select(2, R.CountBosses(R.run)), 0, "so no bosses either")
+is(onPanel()["The first enemy you fight tells which wing this is."], true, "the panel says so")
+hit(MONK)
+is(R.Name(R.run), "Scarlet Monastery", "one that's in two wings doesn't tell")
+hit(HOUND)
+is(R.Name(R.run), "Scarlet Monastery - Library", "a hound does")
+is(select(2, R.CountBosses(R.run)), 2, "its bosses")
+local shows = onPanel()
+is(shows["Scarlet Monastery - Library"] and shows["Houndmaster Loksey"] or shows["Loksey"], true, "in the panel")
+is(shows["Vishas"] or shows["Graveyard"] or shows["Library"] or shows["Full clear"], nil, "and no other wing, heading or full clear")
+hit(SPIRIT)
+is(R.Name(R.run), "Scarlet Monastery - Library", "a stray from next door changes nothing")
+dies(LOKSEY)
+dies(DOAN)
 is(R.run.completedAt ~= nil, true, "the Library is done")
-log("SWING_DAMAGE", "0x02", "Tank", npc(3983), "Vishas", 5, 0)
-is(R.run.completedAt, nil, "on into the Graveyard")
-is(R.FinalDead(R.run), false, "both have to be done")
-log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
-log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
-is(R.run.completedAt ~= nil, true, "both done")
+local library, saved = R.run, #R.db.history
+-- straight on into the next without going outside
+run(20)
+hit(SPIRIT, 2)
+is(latest(), library, "the Library is saved")
+is(R.IsCleared(library), true, "as cleared")
+is(R.Name(library), "Scarlet Monastery - Library", "by its name")
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "and the Graveyard started")
+is(R.Elapsed(R.run), 0, "from now")
+is(#R.run.kills, 0, "with nothing killed")
+hit(VISHAS) hit(VISHAS)
+is(R.IsFighting(boss("Vishas")), true, "its bosses can be fought")
+dies(VISHAS)
+-- with one alive a boss next door ends it, but nothing less
+hit(HOUND, 2)
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "a stray again")
+dies(THALNOS)
 server.killed = 15
-local saved = #R.db.history
 run(12) leave()
-is(R.run, nil, "no wing left to go into: over")
-is(#R.db.history, saved + 1, "one run")
+is(R.run, nil, "over on leaving, no waiting for another wing")
+is(#R.db.history, saved + 2, "two runs")
+is(JournalDungeonRecapResults.shown, true, "with results")
+is(JournalDungeonRecapResults.title.text, "Scarlet Monastery - Graveyard cleared", "by its name")
 
--- wing by wing, going outside in between
+-- a boss of another wing
 server.killed = 0
-JournalDungeonRecapResults:Hide()
-enter("Scarlet Monastery", "party", 2)
-log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
-log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
-server.killed = 12
-local library = R.run.completedAt
+into()
+hit(VISHAS)
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "a boss tells too")
+dies(VISHAS)
+local graveyard = R.run
+hit(LOKSEY)
+is(R.Name(R.run), "Scarlet Monastery - Library", "a boss next door: another run")
+is(R.IsFighting(boss("Loksey")), true, "with the fight going on")
+is(latest(), graveyard, "the first saved")
+is(latest().unfinished, true, "as unfinished")
+is(boss("Vishas").killedAt, -1, "its kill isn't this run's")
+is(R.CountBosses(R.run), 0, "nor counted")
+dies(LOKSEY)
+is(R.CountBosses(R.run), 1, "its own is")
+local lib = R.run
+server.killed = 5
+run(100) leave()
+local was = R.Elapsed(lib)
+is(R.run, lib, "one alive: paused")
+run(300)
+into()
+is(R.run, lib, "back in")
+hit(HOUND)
+dies(DOAN)
+is(R.run, lib, "the same wing carries on")
+is(R.Elapsed(lib) < was + 20, true, "without the time outside")
+server.killed = 13
+run(12) leave()
+is(latest(), lib, "done")
+
+-- out, and in through another door
+server.killed = 0
+into()
+hit(HOUND) dies(LOKSEY)
+server.killed = 4
+lib = R.run
+run(200) leave()
+was = R.Elapsed(lib)
+run(60) into() run(40)
+hit(SPIRIT)
+is(latest(), lib, "another wing: the first is saved")
+is(R.Elapsed(lib), was, "timed to when you left")
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "the other one")
+is(R.Elapsed(R.run) >= 40, true, "timed from when you came in")
+R.EndRun() leave()
+
+-- the boss list comes after the first hit
+server.killed = 0
+place = { "Scarlet Monastery", "party", 1, "", 5 } server.here = 2
+fire("PLAYER_ENTERING_WORLD") run(1.25)
+hit(HOUND)
+run(4)
+is(R.Name(R.run), "Scarlet Monastery - Library", "remembered until the list is in")
 fire("PLAYER_LOGOUT") R.run = nil fire("PLAYER_ENTERING_WORLD") run(3)
-is(R.run.completedAt, library, "a reload doesn't start the clock again")
-run(12) leave()
-is(JournalDungeonRecapResults.shown, true, "results of the wing")
-is(R.run ~= nil and R.IsCleared(R.run), true, "cleared, and can go on")
-is(R.RunTime(R.run), library, "timed to the last kill")
-R.ShowHistory()
-is(#R.db.history, saved + 1, "not saved yet")
-local merged = R.run
-enter("Scarlet Monastery", "party", 2)
-is(R.run, merged, "another wing: the same run")
-run(30)
-is(R.RunTime(R.run) > library, true, "the clock runs again")
-leave()
-is(R.RunTime(R.run), library, "nothing killed there: as it was")
-enter("Scarlet Monastery", "party", 2)
-log("UNIT_DIED", "0x0", nil, npc(3983), "Vishas")
-is(R.IsCleared(R.run), false, "halfway the next")
-log("UNIT_DIED", "0x0", nil, npc(4543), "Bloodmage Thalnos")
-server.killed = 15
-run(12) leave()
-is(#R.db.history, saved + 2, "one entry")
-is(R.CountBosses(latest()), 4, "with both wings")
+is(R.Name(R.run), "Scarlet Monastery - Library", "and after a reload")
+-- versions before 1.0.10 send wings
+local before = R.run.tracked
+fire("CHAT_MSG_ADDON", "JDRECAP", "W:Scarlet Monastery:party:1:0,1", "PARTY", "Vex2")
+is(R.run.tracked[0], nil, "which is ignored")
+R.EndRun() leave()
 
--- a wing only, never coming back
-server.killed = 0
-enter("Scarlet Monastery", "party", 2)
-log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
-log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
-server.killed = 12
-run(12) leave() run(1900)
-is(R.run, nil, "over after half an hour")
-is(latest().unfinished, nil, "cleared")
-is(select(2, R.CountBosses(latest())), 2, "one wing")
-
--- picking wings
-server.killed = 0
-JournalDungeonRecapResults:Hide()
-enter("Scarlet Monastery", "party", 2)
-R.ToggleWing(R.run, 1)
-is(select(2, R.CountBosses(R.run)), 2, "picked")
-R.ToggleWing(R.run, 1)
-is(select(2, R.CountBosses(R.run)), 4, "and left out: all again")
-R.ToggleFullClear(R.run)
-is(R.IsFullClear(R.run), true, "full clear")
-log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
-log("UNIT_DIED", "0x0", nil, npc(6487), "Arcanist Doan")
-server.killed = 12
-is(R.run.completedAt, nil, "one wing isn't all")
-run(12) leave()
-is(JournalDungeonRecapResults.shown, false, "no results halfway a full clear")
-R.ToggleFullClear(R.run)
-is(R.run.tracked[1], true, "a wing fought in stays")
-is(R.run.tracked[0], nil, "the other goes")
-is(R.IsCleared(R.run), true, "and then it's cleared")
-R.EndRun()
-is(R.run, nil, "ended outside")
-is(latest().unfinished, nil, "as cleared")
+-- runs saved by older versions
+local old = { name = "Scarlet Monastery", wings = { [0] = "Graveyard", "Library" }, tracked = { [0] = true, [1] = true } }
+is(R.Name(old), "Scarlet Monastery", "with two wings")
+old.tracked[0] = nil
+is(R.Name(old), "Scarlet Monastery - Library", "with one")
 
 -----------------------------------------
-print("the leader picks the wings")
+print("wings through the Dungeon Finder")
+saved = #R.db.history
 server.killed = 0
-enter("Scarlet Monastery", "party", 2)
-local SM = "Scarlet Monastery:party:1"
-R.ToggleFullClear(R.run)
-is(lastSent(), "W:" .. SM .. ":0,1", "told the party")
-R.ToggleWing(R.run, 0)
-is(lastSent(), "W:" .. SM .. ":1", "and a wing")
-asked = server.sent
-fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Mage")
-is(server.sent, asked + 1, "someone who comes in later is told")
-is(lastSent(), "W:" .. SM .. ":1", "what counts")
+JournalDungeonRecapResults:Hide()
+queueFor(165)
+into()
+is(R.Name(R.run), "Scarlet Monastery - Library", "known from the start")
+dies(DOAN)
+server.killed = 8
+lib = R.run
+fire("PLAYER_LOGOUT") R.run = nil lfgParty = nil
+fire("PLAYER_ENTERING_WORLD") run(3)
+is(R.run, lib, "a reload, before the group is known")
+lfgParty = 1
+leave()
+is(#R.db.history, saved, "one alive: out and in again is allowed")
+into()
+is(R.run, lib, "the same run")
+dies(LOKSEY)
+server.killed = 12
+run(12) leave()
+is(R.run, nil, "over on leaving")
+is(#R.db.history, saved + 1, "and saved")
+-- the same group again, in the same copy
+queueFor(18)
+into()
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "another queue")
+is(#R.run.kills, 0, "a run of its own")
+dies(THALNOS)
+graveyard = R.run
+server.killed = 0
+queueFor(165)
+into()
+is(latest(), graveyard, "queued from inside: the last one is saved")
+is(R.Name(R.run), "Scarlet Monastery - Library", "and the Library is on")
+dies(LOKSEY)
+server.killed = 4
+local filled = R.run
+queueFor(165)
+leave() into()
+is(R.run, filled, "a new member isn't a new run")
+leave()
+lfgParty = nil
+queueFor(18)
+server.killed = 0
+into()
+is(latest(), filled, "group dropped and queued again: saved")
+is(latest().unfinished, true, "as unfinished")
+is(R.Name(R.run), "Scarlet Monastery - Graveyard", "the next")
 R.EndRun() leave()
-leader = "Mage"
-enter("Scarlet Monastery", "party", 2)
-local wanted = false
-for _, m in ipairs(server.log) do if m == "Q:" .. SM then wanted = true end end
-is(wanted, true, "a member asks on coming in")
-fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Hunt")
-is(R.IsFullClear(R.run), false, "not from just anyone")
-fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0,1", "PARTY", "Mage")
-is(R.IsFullClear(R.run), true, "from the leader")
-asked = server.sent
-R.ToggleWing(R.run, 0)
-is(server.sent, asked, "a member's click is only theirs")
-is(R.run.tracked[0], nil, "and works")
-fire("CHAT_MSG_ADDON", "JDRECAP", "Q:" .. SM, "PARTY", "Hunt")
-is(server.sent, asked, "a member doesn't answer")
-log("UNIT_DIED", "0x0", nil, npc(3974), "Loksey")
-fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":0", "PARTY", "Mage")
-is(R.run.tracked[0] and R.run.tracked[1], true, "a wing fought in stays")
-fire("CHAT_MSG_ADDON", "JDRECAP", "W:" .. SM .. ":", "PARTY", "Mage")
-is(R.run.tracked[0], nil, "taken out again")
+queueFor(258)
+into()
+is(R.Name(R.run), "Scarlet Monastery", "a random dungeon: not known yet")
+hit(HOUND)
+is(R.Name(R.run), "Scarlet Monastery - Library", "until the first enemy")
 R.EndRun() leave()
-leader = "Vex"
+queueFor(30)
+enter("Blackrock Depths", "party", 4)
+local depths = R.run
+is(R.Name(depths), "Blackrock Depths", "one dungeon, no wings")
+leave()
+queueFor(276)
+enter("Blackrock Depths", "party", 4)
+is(R.run, depths, "and carries on")
+R.EndRun() leave()
+lfgParty = nil
+
+-----------------------------------------
+print("Blackrock Spire")
+enter("Blackrock Spire", "party", 9)
+is(R.Name(R.run), "Lower Blackrock Spire", "a party")
+local lower = R.run
+server.killed = 0
+dies(9196)
+server.killed = 1
+run(5) leave()
+enter("Blackrock Spire", "party", 10)
+is(R.Name(R.run), "Upper Blackrock Spire", "a raid, in the same map")
+is(latest(), lower, "two runs")
+R.EndRun() leave()
+server.killed = 0
+
+-----------------------------------------
+print("levels")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+local tank, mage = R.run.players["0x02"], R.run.players["0x04"]
+is(tank.level, 46, "the one they came with")
+units.party1.level = 47
+startFight() stopFight() run(1)
+is(tank.level2, 47, "levelled up")
+units.party1.level, units.player.level = 48, 47
+local hunter = R.run.players["0x05"]
+hunter.level, hunter.level2 = nil, nil -- as an older version left it
+leave()
+is(tank.level2, 48, "read once more on leaving")
+is(tank.level, 46, "still from where they started")
+is(mage.level2, 46, "the same as before")
+units.party1.level, units.player.level = 49, 49
+R.EndRun()
+is(latest().level2, 47, "a level gained outside isn't the run's")
+is(tank.level2, 48, "for anyone")
+local function shownLevel(name)
+	for _, column in ipairs(JournalDungeonRecapResults.columns) do
+		if column.shown and column.player.name == name then return column.badge.shown and column.badge.text.text or nil, column end
+	end
+end
+is(shownLevel("Tank"), "48", "on the badge")
+local _, column = shownLevel("Tank")
+column.scripts.OnEnter(column)
+is(tip[2], "Level 46 to 48 in this run", "and in the tooltip")
+_, column = shownLevel("Mage")
+column.scripts.OnEnter(column)
+is(tip[2] ~= nil and tip[2]:find("in this run") or nil, nil, "not without a new level")
+mage.level, mage.level2 = nil, nil
+JournalDungeonRecapResults:Refresh()
+is(shownLevel("Mage"), nil, "an earlier run without levels has no badge")
+units.party1.level, units.player.level = nil, nil
 
 -----------------------------------------
 print("the leader ends it for everyone")
@@ -1058,7 +1190,6 @@ R.ShowHistory() R.ShowPanel() run(2)
 local shows = {}
 for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
 is(shows["In progress"], true, "the run you're in, in the list")
-is(shows["Full clear"] and shows["Graveyard"] and shows["Library"], true, "every wing in the panel")
 leave() run(2)
 shows = {}
 for _, f in ipairs(frames) do if f.text and f.shown then shows[f.text] = true end end
