@@ -65,6 +65,7 @@ function R.RunTime(run)
 end
 
 local function pause(run)
+	R.NoteLevels(run)
 	run.elapsed = R.Elapsed(run)
 	run.since = nil
 	run.leftAt = time()
@@ -653,7 +654,8 @@ end
 local function store(run)
 	saveBest(run)
 	run.completedAt = R.IsCleared(run) and R.RunTime(run) or nil
-	run.level2 = UnitLevel("player")
+	local you = run.players[UnitGUID("player")]
+	run.level2 = you and you.level2 or UnitLevel("player")
 	run.date = date("%d %b %Y %H:%M")
 	run.since, run.leftAt, run.loaded, run.announced, run.left = nil, nil, nil, nil, nil
 	run.stored = true

@@ -45,6 +45,10 @@ local function dropButton(column)
 	return button
 end
 
+function R.LevelledUp(player)
+	return player.level ~= nil and player.level2 > player.level
+end
+
 local function createColumn()
 	local column = CreateFrame("Frame", nil, window)
 	column:SetSize(COLUMN, TOP)
@@ -53,6 +57,22 @@ local function createColumn()
 	column.ring:SetSize(56, 56)
 	column.ring:SetPoint("TOP", column, "TOP", 0, -9)
 	column.ring:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+	-- The level, in a ring of its own on the edge of the class icon.
+	local badge = CreateFrame("Frame", nil, column)
+	badge:SetSize(24, 24)
+	badge:SetPoint("CENTER", column.ring, "BOTTOMRIGHT", -5, 11)
+	local back = badge:CreateTexture(nil, "BACKGROUND")
+	back:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+	back:SetVertexColor(0, 0, 0, 1)
+	back:SetSize(19, 19)
+	back:SetPoint("CENTER")
+	local edge = badge:CreateTexture(nil, "ARTWORK")
+	edge:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	edge:SetSize(42, 42)
+	edge:SetPoint("TOPLEFT", badge, "CENTER", -12.4, 12.4)
+	badge.text = R.Label(badge, nil, nil, "CENTER")
+	badge.text:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	column.badge = badge
 	column.name = R.Label(column, "GameFontNormalLarge", { 1, 0.97, 0.90 }, "CENTER")
 	column.name:SetPoint("TOP", column.ring, "BOTTOM", 0, -4)
 	column.name:SetWidth(COLUMN - 12)
@@ -88,6 +108,9 @@ local function createColumn()
 	column:SetScript("OnEnter", function (self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(self.player.name)
+		if R.LevelledUp(self.player) then
+			GameTooltip:AddLine("Level " .. self.player.level .. " to " .. self.player.level2 .. " in this run", unpack(R.TEXT))
+		end
 		for _, award in ipairs(self.player.earned) do
 			local color = R.AWARD_LOOK[award[3]][3]
 			GameTooltip:AddDoubleLine(award[1], award[2], color[1], color[2], color[3], unpack(R.MUTED))
@@ -314,6 +337,14 @@ local function create()
 				column:ClearAllPoints()
 				column:SetPoint("TOPLEFT", self, "TOPLEFT", PAD + left + (i - 1) * (COLUMN + GAP), -HEAD)
 				R.SetClassIcon(column.ring, player.class)
+				-- Runs from before 1.0.9 don't know it.
+				if player.level2 then
+					column.badge.text:SetText(player.level2)
+					column.badge.text:SetTextColor(unpack(R.LevelledUp(player) and R.GOLD or R.TEXT))
+					column.badge:Show()
+				else
+					column.badge:Hide()
+				end
 				column.name:SetText(player.name)
 				local class = player.class and (LOCALIZED_CLASS_NAMES_MALE[player.class] or player.class) or "?"
 				column.class:SetText(class)
@@ -479,6 +510,7 @@ function R.ExampleRun()
 	for i, fields in ipairs(more) do
 		for name, value in pairs(fields) do run.players[i][name] = value end
 		run.players[i].health = 3000
+		run.players[i].level, run.players[i].level2 = 46, i % 2 == 1 and 47 or 46
 	end
 	local items = { { 1, 9476, "Big Bad Pauldrons" }, { 1, 9478, "Ripsaw" }, { 1, 9640, "Vice Grips" }, { 3, 9379, "Sang'thraze the Deflector" },
 		{ 3, 9470, "Bad Mojo Mask" }, { 2, 9639, "The Hand of Antu'sul" }, { 4, 9484, "Spellshock Leggings" } }

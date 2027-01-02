@@ -116,7 +116,7 @@ local ghost, fighting = false, false
 function UnitGUID(u) return u and units[u] and units[u].guid end
 function UnitName(u) return units[u] and units[u].name end
 function UnitClass(u) if units[u] then return units[u].class, units[u].class end end
-function UnitLevel() return 46 end
+function UnitLevel(u) return units[u] and (units[u].level or 46) or 0 end
 function UnitGroupRolesAssigned(u) local r = units[u] and units[u].role return r == "TANK", r == "HEALER", r == "DAMAGER" end
 function UnitIsDeadOrGhost(u) return u == "player" and ghost or units[u] and units[u].dead or false end
 function UnitIsFeignDeath() return false end
@@ -768,6 +768,43 @@ enter("Blackrock Depths", "party", 4)
 is(R.run, depths, "and carries on")
 R.EndRun() leave()
 lfgParty = nil
+
+-----------------------------------------
+print("levels")
+server.killed = 0
+enter("Zul'Farrak", "party", 1)
+local tank, mage = R.run.players["0x02"], R.run.players["0x04"]
+is(tank.level, 46, "the one they came with")
+units.party1.level = 47
+startFight() stopFight() run(1)
+is(tank.level2, 47, "levelled up")
+units.party1.level, units.player.level = 48, 47
+local hunter = R.run.players["0x05"]
+hunter.level, hunter.level2 = nil, nil -- as an older version left it
+leave()
+is(tank.level2, 48, "read once more on leaving")
+is(tank.level, 46, "still from where they started")
+is(mage.level2, 46, "the same as before")
+units.party1.level, units.player.level = 49, 49
+R.EndRun()
+is(latest().level2, 47, "a level gained outside isn't the run's")
+is(tank.level2, 48, "for anyone")
+local function shownLevel(name)
+	for _, column in ipairs(JournalDungeonRecapResults.columns) do
+		if column.shown and column.player.name == name then return column.badge.shown and column.badge.text.text or nil, column end
+	end
+end
+is(shownLevel("Tank"), "48", "on the badge")
+local _, column = shownLevel("Tank")
+column.scripts.OnEnter(column)
+is(tip[2], "Level 46 to 48 in this run", "and in the tooltip")
+_, column = shownLevel("Mage")
+column.scripts.OnEnter(column)
+is(tip[2] ~= nil and tip[2]:find("in this run") or nil, nil, "not without a new level")
+mage.level, mage.level2 = nil, nil
+JournalDungeonRecapResults:Refresh()
+is(shownLevel("Mage"), nil, "an earlier run without levels has no badge")
+units.party1.level, units.player.level = nil, nil
 
 -----------------------------------------
 print("the leader picks the wings")
