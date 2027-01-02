@@ -920,17 +920,17 @@ is(earned(by.P3, "Spare Bandages"), "plain", "30% of the healing")
 is(earned(by.P4, "Undergeared"), nil, "a bit behind isn't undergeared")
 for name, p in pairs(by) do print("   " .. name .. ": " .. shown(p)) end
 -- the rest
-by = party({ { role = "TANK", taken = 9000, melee = 4000, damage = 10 }, { role = "HEALER", healing = 50, overheal = 50, rescues = 3 },
-	{ role = "DAMAGER", taken = 5000, melee = 3000, fire = 1200, health = 1000, damage = 90, hits = 100, crits = 30, deaths = 0, bossPulls = 2, control = 3, strikes = 100, misses = 9 },
+by = party({ { role = "TANK", taken = 9000, melee = 4000, damage = 10 }, { role = "HEALER", healing = 40, overheal = 60, rescues = 3 },
+	{ role = "DAMAGER", taken = 5000, melee = 3000, fire = 1200, health = 1000, damage = 90, hits = 100, crits = 30, deaths = 0, bossPulls = 2, control = 3, strikes = 100, misses = 11 },
 	{ role = "DAMAGER", taken = 3000, melee = 2000, fire = 800, health = 1000, damage = 80, hits = 50, crits = 20, control = 3, fell = 300, sat = 3, fought = 6, petDamage = 40 } })
 is(earned(by.P1, "Unimposing"), "bad", "the others took most")
-is(earned(by.P2, "Overachiever"), "bad", "half wasted")
+is(earned(by.P2, "Overachiever"), "bad", "60% wasted")
 is(earned(by.P2, "Pocket Medic"), "gold", "three rescues")
 is(earned(by.P2, "Clutch"), nil, "not for the healer")
 is(earned(by.P3, "Accidental Tank"), "plain", "a third of the melee")
 is(earned(by.P3, "Stood in the Fire"), "bad", "the tank left out")
 is(earned(by.P3, "Leeroy Jenkins"), "bad", "pulled a boss")
-is(earned(by.P3, "Swing and a Miss"), "bad", "9%")
+is(earned(by.P3, "Swing and a Miss"), "bad", "11%")
 is(earned(by.P3, "Critical Roll"), "plain", "most crits")
 is(earned(by.P4, "Loaded Dice"), "plain", "best chance")
 is(earned(by.P3, "Sheepdog") == "plain" and earned(by.P4, "Sheepdog"), "plain", "tied: both")
@@ -946,6 +946,16 @@ for _, p in pairs(by) do
 end
 by = party({ { role = "TANK", damage = 45 }, { role = "HEALER", healing = 5 }, { role = "DAMAGER", damage = 55 } })
 is(earned(by.P3, "Big Numbers"), nil, "55% of two isn't much")
+-- Blackfathom Deeps, 1 January: borderline ones aren't given
+by = party({ { role = "TANK", damage = 91103, healing = 314, taken = 38108, interrupts = 2, dry = 2, buffs = 5 },
+	{ role = "HEALER", damage = 533, healing = 42154, overheal = 37382, taken = 3407, control = 1 },
+	{ role = "DAMAGER", damage = 118106, healing = 526, taken = 8833, interrupts = 38, deaths = 1, hits = 1000, crits = 200 },
+	{ role = "DAMAGER", damage = 103025, healing = 10127, taken = 8314, interrupts = 40, potions = 14, resurrects = 1, bossPulls = 1 },
+	{ role = "DAMAGER", damage = 49675, taken = 1829, control = 2, strikes = 100, misses = 9 } })
+is(shown(by.P3), "Shush!/silver, Big Numbers/bronze, Loaded Dice/plain", "a second in bronze before an uncommon one")
+is(#by.P1.bad + #by.P2.bad, 0, "47% wasted, or twice without mana, is fine")
+is(shown(by.P5):match("([^,]+)$"), " Undergeared/bad", "9% missed is fine, 14% of the damage isn't")
+is(by.P4.awards[3][1], "Leeroy Jenkins", "pulled a boss")
 -- what goes first
 local four = { { role = "TANK", damage = 10, taken = 90 }, { role = "HEALER", healing = 9, deaths = 3, taken = 5 }, { role = "DAMAGER", damage = 62, bossDamage = 45, interrupts = 5, biggest = 9, taken = 3 },
 	{ role = "DAMAGER", damage = 28, control = 2, potions = 9, kills = 9, taken = 2, deaths = 1 } }

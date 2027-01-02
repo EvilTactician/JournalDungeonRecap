@@ -1,6 +1,6 @@
 -- The accolades. Everyone gets at least one positive one, and three at most, the last of them the only
 -- negative one, if any. First comes the best in gold, silver or bronze; then what's rare, another in
--- gold or silver, what's uncommon, another in bronze, and what's common. The column's tooltip has all.
+-- gold, silver or bronze, what's uncommon, and what's common. The column's tooltip has all.
 
 local R = JournalDungeonRecap
 
@@ -175,10 +175,10 @@ local NEGATIVE = {
 	{ "Forgot the Potion", function (player) return player.deaths .. " deaths, no potions" end, function (player)
 		return player.potions == 0 and player.deaths >= 2 and player.deaths or 0
 	end },
-	{ "Low Mileage", function (player) return "Out of mana " .. player.dry .. " times" end, field("dry", 2) },
+	{ "Low Mileage", function (player) return "Out of mana " .. player.dry .. " times" end, field("dry", 3) },
 	{ "Swing and a Miss", function (player) return percent(missed(player)) .. " of attacks missed" end, function (player)
 		local part = missed(player)
-		return part > 0.08 and part or 0
+		return part > 0.10 and part or 0
 	end },
 	{ "Mind the Gap", "Most falling damage", function (player)
 		return (player.fell or 0) > 0 and player.fell >= (player.health or 0) / 4 and player.fell or 0
@@ -196,7 +196,7 @@ local NEGATIVE = {
 	{ "Floor Inspector", "Most deaths", field("deaths", 2) },
 	{ "Overachiever", function (player) return percent(wasted(player)) .. " of healing wasted" end, function (player, party)
 		local part = player == party.healer and wasted(player) or 0
-		return part > 0.40 and part or 0
+		return part > 0.50 and part or 0
 	end },
 	{ "Cursed by the Dice", "No drops at all", function (player, party)
 		return #player.loot == 0 and party.drops >= 3 and 1 or 0
@@ -219,7 +219,7 @@ end
 
 local KINDS = { "bronze", "silver", "gold" }
 
-local RANK = { rare = 1, levels = { 4, 2, 2 }, uncommon = 3, common = 5 }
+local RANK = { rare = 1, levels = { 3, 2, 2 }, uncommon = 4, common = 5 }
 
 -- The three to show. levels, plain and bad are all a player has, best and rarest first.
 local function pick(player)
