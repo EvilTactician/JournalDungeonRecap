@@ -83,7 +83,7 @@ local function create()
 		local run = row.run
 		local dead, total = R.CountBosses(run)
 		local current = run == R.run
-		local values = { R.FullName(run), R.Clock(R.RunTime(run)), dead .. " of " .. total, run.wipes, run.who,
+		local values = { R.FullName(run), R.Clock(R.RunTime(run)), total > 0 and (dead .. " of " .. total) or "-", run.wipes, run.who,
 			current and (run.since and "In progress" or "Paused") or (run.date or ""):sub(1, 11) }
 		local color = current and R.GOLD or run.unfinished and R.MUTED or R.TEXT
 		for n, cell in ipairs(row.cells) do

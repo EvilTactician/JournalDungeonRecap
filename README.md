@@ -1,10 +1,10 @@
-# Dungeon Recap 1.0.9
+# Dungeon Recap 1.0.10
 
 <div align="center">
 
 ![Interface Version](https://img.shields.io/badge/Interface-30300-blue)
 ![WoW Version](https://img.shields.io/badge/WoW-3.3.5a-orange)
-[![Version](https://img.shields.io/badge/Version-1.0.9-green)](https://github.com/EvilTactician/JournalDungeonRecap)
+[![Version](https://img.shields.io/badge/Version-1.0.10-green)](https://github.com/EvilTactician/JournalDungeonRecap)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 **A World of Warcraft 3.3.5a addon that keeps track of your dungeon and raid runs, and ends a dungeon with a
@@ -19,7 +19,7 @@ results screen: everyone's numbers, drops and accolades.**
 <img alt="The results screen" src="Screenshots/Results.png" />
 <details>
 <summary>Click for more screenshots</summary>
-  <img alt="The panel in a dungeon with wings" src="Screenshots/Wings.png" /> <img alt="The panel in a raid" src="Screenshots/Raid.png" />
+  <img alt="The panel in a raid" src="Screenshots/Raid.png" />
   <img alt="Earlier runs" src="Screenshots/EarlierRuns.png" />
 
 </details>
@@ -30,7 +30,7 @@ A run starts by itself when you enter a dungeon or raid. A notice at the top of 
 on the minimap's edge shows how many bosses are down. Click either for the panel:
 
 - **Bosses**, ticked off as they die, with the time of each kill. Join a run halfway and the ones that are
-  already dead are ticked too. See [wings](#wings) for Scarlet Monastery, Dire Maul and Stratholme.
+  already dead are ticked too. Each [wing](#wings) of Scarlet Monastery, Dire Maul and Stratholme is a dungeon of its own.
 - **Time**, and how far ahead of or behind your best run you are. It pauses while you're outside, but not on a corpse run.
 - **Wipes** per boss: a boss fight in which someone died and the boss didn't.
 - **Deaths**, with what killed whom in the tooltip.
@@ -44,21 +44,13 @@ options. It can be set to show only during a run, or not at all.
 
 ### Wings
 
-Scarlet Monastery, Dire Maul and Stratholme have wings with their own entrances. The panel lists them all; from the
-first boss you fight, only that boss's wing counts.
+Each wing of Scarlet Monastery, Dire Maul and Stratholme is a dungeon of its own, such as "Dire Maul - East", with its own
+run and best time. Through the Dungeon Finder the addon knows the wing you queued for. On foot, or in a random dungeon,
+the first enemy you fight tells. Going on into another wing starts a new run.
 
-- Click a wing to count it too, or to leave it out again. Fighting one of its bosses also adds it.
-- Tick **Full clear** to count every wing. The results then open once they're all done.
-- The group leader's clicks set it for everyone in the group who has the addon, also for those who come in later.
-  Anyone else's only change their own panel.
-- Cleared a wing? The results open when you leave, and going into another wing within half an hour carries on
-  the same run. To keep them apart, end the run first.
-
-Through the **Dungeon Finder** each of those wings is a dungeon of its own, as it sends you to one at a time. The panel
-only lists the wing you queued for, leaving once it's done ends the run, and queueing again starts a new one. In a
-random dungeon the addon learns the wing from the first boss you fight.
-
-Blackrock Depths and Maraudon are one list, as you walk through them in one go.
+Blackrock Depths and Maraudon are one list, as you walk through them in one go. So are raids: their wings share one visit and one lockout.
+Lower and Upper Blackrock Spire share a map but are two dungeons. The addon goes by your group: a party is in Lower, a raid
+in Upper Blackrock Spire.
 
 ## The results
 
@@ -127,7 +119,7 @@ Copy the `JournalDungeonRecap` folder into `Interface/AddOns`.
 - Bags and gear are only looked at outside combat. A potion looted and drunk in the same fight isn't counted.
 - Ammunition and spell reagents aren't counted as consumables.
 - **Traffic:** one or two small requests when you enter, one after a boss fight that ends without a kill in sight, one when
-  you leave with bosses alive, one when the leader picks wings or ends the run, and one now and then for the prices of new kinds of items, many at a time. Outside dungeons and raids it does nothing.
+  you leave with bosses alive, one when the leader ends the run, and one now and then for the prices of new kinds of items, many at a time. Outside dungeons and raids it does nothing.
 
 ## Development
 

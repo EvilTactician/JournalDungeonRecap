@@ -111,8 +111,10 @@ R.OnRun("PLAYER_REGEN_ENABLED", membersSoon)
 -- 0xF130 or 0xF150 (vehicles), six digits of creature entry, six of the spawn.
 local function findBoss(guid, name)
 	local kind = guid:sub(1, 5)
-	local boss = (kind == "0xF13" or kind == "0xF15") and R.FindBoss(tonumber(guid:sub(7, 12), 16), name) or false
+	local entry = (kind == "0xF13" or kind == "0xF15") and tonumber(guid:sub(7, 12), 16)
+	local boss = entry and R.FindBoss(entry, name) or false
 	bossOf[guid] = boss
+	if entry and not boss and R.WING_OF[entry] then R.SawCreature(R.WING_OF[entry]) end
 	return boss
 end
 

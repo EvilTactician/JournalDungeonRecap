@@ -71,7 +71,7 @@ local function createColumn()
 	edge:SetSize(42, 42)
 	edge:SetPoint("TOPLEFT", badge, "CENTER", -12.4, 12.4)
 	badge.text = R.Label(badge, nil, nil, "CENTER")
-	badge.text:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	badge.text:SetPoint("CENTER", badge, "CENTER", -0.5, 2)
 	column.badge = badge
 	column.name = R.Label(column, "GameFontNormalLarge", { 1, 0.97, 0.90 }, "CENTER")
 	column.name:SetPoint("TOP", column.ring, "BOTTOM", 0, -4)

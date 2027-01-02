@@ -13,7 +13,7 @@ local panel
 -- rows
 
 local function bossRow()
-	local row = CreateFrame("Button", nil, panel)
+	local row = CreateFrame("Frame", nil, panel)
 	row:SetHeight(ROW)
 	row.glow = row:CreateTexture(nil, "BACKGROUND")
 	row.glow:SetAllPoints(row)
@@ -37,36 +37,7 @@ local function bossRow()
 	row.name = R.Label(row)
 	row.name:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
 	row.name:SetHeight(12)
-	row:SetScript("OnClick", function (self)
-		if not self.action or not R.run then return end
-		self.action(R.run, self.wing)
-		panel:Refresh()
-	end)
-	row:SetScript("OnEnter", function (self)
-		if not self.action or not R.run then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(self.name:GetText())
-		local text, click = self.tip(R.run, self.wing)
-		GameTooltip:AddLine(text, 1, 1, 1, true)
-		if click and R.IsLeading() then
-			GameTooltip:AddLine("You lead the group: this sets it for everyone with the addon.", R.MUTED[1], R.MUTED[2], R.MUTED[3], true)
-		end
-		GameTooltip:Show()
-	end)
-	row:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	return row
-end
-
-local function wingTip(run, wing)
-	if not run.tracked[wing] then return "Click to count this wing. Fighting one of its bosses does it too.", true end
-	if run.queued == wing then return "This wing counts: you queued for it." end
-	if R.WingFought(run, wing) then return "This wing counts: you've fought here." end
-	return "Click to leave this wing out.", true
-end
-
-local function fullTip(run)
-	return R.IsFullClear(run) and "Every wing counts. Click to count only the ones you've fought in."
-		or "Click to count every wing. The results open once you've done them all.", true
 end
 
 local function lineRow()
@@ -189,7 +160,7 @@ local function create()
 	hover:SetScript("OnEnter", function (self)
 		if not R.run then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-		GameTooltip:AddLine(R.run.name)
+		GameTooltip:AddLine(R.run.name .. R.WingName(R.run))
 		local version = R.VersionText(R.run)
 		if version then GameTooltip:AddLine(version, 1, 1, 1) end
 		GameTooltip:Show()
@@ -258,7 +229,11 @@ local function create()
 
 		local dead, total = R.CountBosses(run)
 		local version = R.VersionText(run)
-		self.title:SetText(R.Name(run))
+		local name = R.Name(run)
+		-- "Stratholme - Service Entrance" has to fit too.
+		self.title:SetFontObject(#name > 24 and GameFontNormal or GameFontNormalLarge)
+		self.title:SetTextColor(unpack(R.GOLD))
+		self.title:SetText(name)
 		self.count:SetText((version and total > 0 and (version .. ", ") or version or "")
 			.. (total > 0 and (dead .. " of " .. total .. " bosses down") or ""))
 		self:Tick()
@@ -285,53 +260,21 @@ local function create()
 			self.message:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, y)
 			self.message:Show()
 			y = y - 22
+		elseif run.wings and not next(run.tracked) then
+			self.message:SetText("The first enemy you fight tells which wing this is.")
+			self.message:SetPoint("TOPLEFT", self, "TOPLEFT", PAD, y)
+			self.message:Show()
+			y = y - 22
 		elseif run.raid then
 			for _, heading in ipairs(self.headings) do heading:Show() end
 			y = y - 13
 		end
 
-		-- Something to click: a wing, or the full clear.
-		local function choice(text, note, color, action, tip, wing)
-			local row = self.rows:Get()
-			place(row, ROW)
-			row.action, row.tip, row.wing = action, tip, wing
-			row.glow:Hide()
-			row.box:Hide()
-			row.tick:Hide()
-			row.note:SetText(note)
-			row.note:SetTextColor(unpack(R.MUTED))
-			row.wipes:SetText("")
-			row.name:SetText(text)
-			row.name:SetWidth(158)
-			row.name:SetTextColor(unpack(color))
-			return row
-		end
-
-		local wing
-		if run.wings and #run.bosses > 0 and not run.finder then
-			local full = R.IsFullClear(run)
-			local row = choice("Full clear", "", full and R.GOLD or R.MUTED, R.ToggleFullClear, fullTip)
-			row.box:Show()
-			if full then row.tick:Show() end
-		end
 		for _, boss in ipairs(run.bosses) do
 			local counts = R.InScope(run, boss)
-			-- Through the Dungeon Finder there's no going to the other wings.
-			if run.wings and not boss.rare and boss.wing ~= wing and (counts or not run.finder) then
-				wing = boss.wing
-				local down, all = 0, 0
-				for _, other in ipairs(run.bosses) do
-					if not other.rare and other.wing == wing then
-						all = all + 1
-						if other.killedAt then down = down + 1 end
-					end
-				end
-				choice(run.wings[wing] or "", down .. "/" .. all, counts and R.GOLD or R.MUTED, R.ToggleWing, wingTip, wing)
-			end
 			if counts or (boss.rare and boss.killedAt) then
 				local row = self.rows:Get()
 				place(row, ROW)
-				row.action = nil
 				local fighting = R.IsFighting(boss)
 				local note, color = "", R.MUTED
 				if boss.killedAt then

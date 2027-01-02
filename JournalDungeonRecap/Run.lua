@@ -7,9 +7,9 @@
 -- not every group stops there; leaving then shows the results, timed to the last kill, and the run
 -- is over once you don't come back. One left for good before the final boss is unfinished.
 --
--- In a dungeon with wings those you've fought in or picked count (run.tracked), or all before that.
--- Going into another one within RESUME carries on the same run. The Dungeon Finder sends you to one
--- wing at a time: there each is a dungeon of its own, and every time you queue a run of its own.
+-- Each wing of Scarlet Monastery, Dire Maul and Stratholme is a dungeon of its own, though they share a
+-- map. Which one you're in (run.tracked) is the one you queued for, or on foot what you fight first
+-- tells. Fighting in another one starts a new run, and so does queueing again.
 --
 -- R.run is the run being tracked. It lives in the character's saved variables, so a /reload keeps it.
 
@@ -41,7 +41,7 @@ local function lastKill(run)
 	return latest
 end
 
--- Whether the final boss is dead: with several wings that count, that of each.
+-- Whether the final boss is dead.
 function R.FinalDead(run)
 	if #run.kills == 0 then return false end
 	local any = false
@@ -74,9 +74,10 @@ end
 -----------------------------------------
 -- bosses
 
--- Whether a boss counts for this run: in a dungeon with wings, those of the wings that count.
+-- Whether a boss counts for this run: in a dungeon with wings, those of the one you're in. Runs from
+-- before 1.0.10 can have several.
 function R.InScope(run, boss)
-	return not boss.rare and (not run.wings or not next(run.tracked) or run.tracked[boss.wing] or false)
+	return not boss.rare and (not run.wings or run.tracked[boss.wing] or false)
 end
 
 function R.CountBosses(run)
@@ -88,15 +89,6 @@ function R.CountBosses(run)
 		end
 	end
 	return dead, total
-end
-
--- Whether there are wings to go on into: bosses alive in those that don't count yet.
-function R.MoreWings(run)
-	if not run.wings or run.finder then return false end
-	for _, boss in ipairs(run.bosses) do
-		if not boss.rare and not boss.killedAt and not R.InScope(run, boss) then return true end
-	end
-	return false
 end
 
 local byEntry, byName = {}, {}
@@ -145,7 +137,7 @@ local function markFinals(run)
 	for wing, boss in pairs(last) do (known[wing] or boss).final = true end
 end
 
--- Every boss dead stops the clock; fighting on into another wing starts it again.
+-- Every boss dead stops the clock.
 local function checkComplete(run)
 	local dead, total = R.CountBosses(run)
 	if total > 0 and dead == total and #run.kills > 0 then
@@ -161,83 +153,15 @@ end
 -- at: seconds into the run, or nil when it was dead before you came.
 local function markKilled(run, boss, at)
 	if boss.killedAt then return end
+	-- In another wing it's none of this run's.
+	if run.wings and not boss.rare and not R.InScope(run, boss) then at = nil end
 	boss.killedAt = at or -1
 	attempts[boss.key] = nil
 	if at and not boss.rare then
 		run.kills[#run.kills + 1] = { boss.key, at }
-		run.tracked[boss.wing] = true
 		checkComplete(run)
 	end
 	R.BossesChanged()
-end
-
--- Whether every wing was picked.
-function R.IsFullClear(run)
-	if not run.wings then return false end
-	for _, boss in ipairs(run.bosses) do
-		if not boss.rare and not run.tracked[boss.wing] then return false end
-	end
-	return true
-end
-
--- A wing you've killed or are fighting a boss in, or queued for, can't be left out.
-function R.WingFought(run, wing)
-	if run.queued == wing then return true end
-	for _, kill in ipairs(run.kills) do
-		local boss = R.BossByKey(run, kill[1])
-		if boss and boss.wing == wing then return true end
-	end
-	for _, attempt in pairs(attempts) do
-		if attempt.boss.wing == wing then return true end
-	end
-	return false
-end
-
--- The wings that count, for the leader's group: "0,2".
-local function wingList(run)
-	local list = {}
-	for wing in pairs(run.tracked) do list[#list + 1] = wing end
-	table.sort(list)
-	return table.concat(list, ",")
-end
-
--- The leader picks for everyone with the addon; anyone else only for themselves.
-local function picked(run)
-	run.picked = true
-	if R.IsLeading() then R.Send("W:" .. run.key .. ":" .. wingList(run)) end
-	checkComplete(run)
-	R.BossesChanged()
-end
-
-function R.ToggleWing(run, wing)
-	if not run.tracked[wing] then
-		run.tracked[wing] = true
-	elseif not R.WingFought(run, wing) then
-		run.tracked[wing] = nil
-	end
-	picked(run)
-end
-
--- The leader's wings, and those you've fought in yourself.
-local function setWings(run, list)
-	local wings = {}
-	for wing in pairs(run.tracked) do
-		if R.WingFought(run, wing) then wings[wing] = true end
-	end
-	for wing in list:gmatch("%d+") do wings[tonumber(wing)] = true end
-	run.tracked = wings
-	checkComplete(run)
-	R.BossesChanged()
-end
-
-function R.ToggleFullClear(run)
-	local full = R.IsFullClear(run)
-	for _, boss in ipairs(run.bosses) do
-		if not boss.rare then
-			run.tracked[boss.wing] = (not full or R.WingFought(run, boss.wing)) or nil
-		end
-	end
-	picked(run)
 end
 
 function R.BossByKey(run, key)
@@ -295,13 +219,13 @@ local function buildBosses(run, inst, variant, list)
 	end
 	run.wings = nil
 	if #inst.wings > 1 and not R.WHOLE[inst.map] then
-		run.wings = {}
+		run.wings, run.wingIds = {}, {}
 		for _, wing in ipairs(inst.wings) do
 			run.wings[wing.index] = wing.name
-			if run.finder and wing.lfgId == run.finderId then
-				run.queued = wing.index
+			if not next(run.tracked) and (wing.lfgId == run.saw or run.finder and wing.lfgId == run.finderId) then
 				run.tracked[wing.index] = true
 			end
+			run.wingIds[wing.lfgId] = wing.index
 		end
 	end
 	markFinals(run)
@@ -325,7 +249,13 @@ function R.Send(message)
 	SendAddonMessage(PREFIX, message, GetNumRaidMembers() > 0 and "RAID" or "PARTY")
 end
 
-local startRun
+local startRun, newWing
+
+-- Back in, but not for this run after all: it ended on leaving.
+local function undoResume(run)
+	if not run.backAt then return end
+	run.elapsed, run.since, run.backAt, run.before = run.before, nil, nil, nil
+end
 
 -- The boss list and what's dead already. resumed: bosses that died are this run's, not an earlier one's.
 local function loadBosses(run, resumed, tries)
@@ -342,6 +272,12 @@ local function loadBosses(run, resumed, tries)
 			if R.run ~= run or not variant then return end
 			J.LoadBosses(inst, function (list)
 				if R.run ~= run or not list then return end
+				-- The same map as a raid: from Lower into Upper Blackrock Spire, or back.
+				if resumed and run.instance and run.instance ~= id then
+					undoResume(run)
+					startRun(true)
+					return
+				end
 				run.instance, run.variant, run.version = id, variantId, R.Version(inst, variant)
 				run.short = R.ShortName(run.name, inst)
 				buildBosses(run, inst, variant, list)
@@ -350,14 +286,13 @@ local function loadBosses(run, resumed, tries)
 					if resumed and status then
 						for _, boss in ipairs(run.bosses) do
 							if boss.confirmed and not J.Killed(status, variant, boss) then
+								undoResume(run)
 								startRun(true)
 								return
 							end
 						end
 					end
 					run.loaded = true
-					-- What the leader picked before you came in.
-					if run.wings and R.InGroup() and not R.IsLeading() then R.Send("Q:" .. run.key) end
 					if not resumed then R.Notices.Entered(run) end
 					R.BossesChanged()
 				end)
@@ -435,15 +370,46 @@ ticker:SetScript("OnUpdate", function (self, elapsed)
 	end
 end)
 
+-- You're fighting in this wing. Creatures wander, and near the next wing some can be pulled from this
+-- one: with a run going on, only a boss of another wing starts a new one.
+local function enterWing(wing, isBoss)
+	local run = R.run
+	local now = next(run.tracked)
+	if not now then
+		run.tracked[wing] = true
+		checkComplete(run)
+		R.BossesChanged()
+	elseif run.tracked[wing] then
+		run.backAt = nil
+	elseif isBoss or run.completedAt or run.backAt then
+		newWing(run, wing)
+	end
+end
+
+-- A creature that only lives in one wing, by that wing's Dungeon Finder id.
+function R.SawCreature(id)
+	local run = R.run
+	if not run.wingIds then
+		run.saw = run.saw or id
+	elseif run.wingIds[id] then
+		enterWing(run.wingIds[id])
+	end
+end
+
+-- The boss, in the run of its wing.
+local function inItsWing(boss)
+	if R.run.wings and not boss.rare then
+		enterWing(boss.wing, true)
+		return R.BossByKey(R.run, boss.key)
+	end
+	return boss
+end
+
 -- Someone in the group and this boss are fighting. True when that starts the fight.
 function R.Engage(boss)
-	local run = R.run
-	if not run or boss.killedAt or attempts[boss.key] then return end
+	if not R.run or boss.killedAt or attempts[boss.key] then return end
+	boss = inItsWing(boss)
 	attempts[boss.key] = { boss = boss, deaths = 0 }
-	if not boss.rare then
-		run.tracked[boss.wing] = true
-		checkComplete(run)
-	end
 	wait, quiet = 1, 0
 	ticker:Show()
 	R.BossesChanged()
@@ -455,8 +421,9 @@ function R.IsFighting(boss)
 end
 
 function R.BossDied(boss)
+	if not R.run then return end
+	boss = inItsWing(boss)
 	local run = R.run
-	if not run then return end
 	-- One of several creatures: only the server knows when the fight is won.
 	if R.groupOf[boss.entry] then
 		-- A king of the Chess Event: no fight of yours that ends.
@@ -494,8 +461,8 @@ end)
 -----------------------------------------
 -- best times
 
--- The best times of a dungeon and the wings done in it: by how many bosses died, so skipping some
--- isn't faster than a full clear.
+-- The best times of a dungeon or wing: by how many bosses died, so skipping some isn't faster than
+-- killing them all.
 local function bests(run)
 	if not run.instance then return {} end
 	local wings = {}
@@ -586,13 +553,10 @@ local function finderGroup()
 	return IsPartyLFG() and (R.char.finder or { count = 0 }) or nil
 end
 
--- Whether you came in for something else than this run: queued again, or on foot after the Dungeon
--- Finder. Only once you've been outside, as after logging in the group isn't known yet.
+-- Whether you queued for another wing since this run.
 local function queuedAgain(run)
-	if not run.wings then return false end
-	local finder = finderGroup()
-	if finder then return run.finder ~= finder.count end
-	return run.finder ~= nil and run.left == true
+	local finder = run.wings and finderGroup()
+	return finder and run.finder ~= finder.count or false
 end
 
 local function track(run)
@@ -613,12 +577,9 @@ local function stopTracking()
 	fightStart = nil
 end
 
-startRun = function (fresh)
-	local key, name, kind, difficulty = instanceKey()
-	if not key then return end
-	if R.run then R.CloseRun() end
+local function createRun(key, name, kind, difficulty)
 	local finder = finderGroup()
-	local run = {
+	return {
 		finder = finder and finder.count, finderId = finder and finder.id,
 		key = key, name = name, kind = kind, difficulty = difficulty,
 		-- Upper Blackrock Spire is a dungeon done as a raid.
@@ -628,14 +589,21 @@ startRun = function (fresh)
 		bosses = {}, tracked = {}, kills = {}, players = {}, drops = {}, used = {}, loot = {}, reputation = {}, fallen = {},
 		wipes = 0, deaths = 0, coin = 0, repairs = 0, xp = 0,
 	}
+end
+
+startRun = function (fresh)
+	local key, name, kind, difficulty = instanceKey()
+	if not key then return end
+	if R.run then R.CloseRun() end
+	local run = createRun(key, name, kind, difficulty)
 	track(run)
 	if fresh then loadBosses(run) else J.After(1, function () loadBosses(run) end) end
 end
 
 local function resumeRun(run)
 	run.since = time()
-	-- Back in after clearing a wing: the clock runs again. A kill stops it, or leaving without one.
-	if run.left then run.completedAt, run.announced = nil, nil end
+	-- It could be another wing you've come in for: the first fight tells.
+	if run.wings and run.left then run.backAt, run.before = run.since, run.elapsed end
 	run.leftAt, run.loaded, run.left = nil, nil, nil
 	track(run)
 	indexBosses(run)
@@ -665,14 +633,17 @@ local function store(run)
 	J.After(15, function () R.SettleCosts(run) end)
 end
 
--- A run that's over without you ending it.
+-- A run that's over without you ending it. Whether it was worth keeping.
 function R.CloseRun()
 	local run = R.run
 	if not run then return end
 	if run.since then pause(run) end
 	run.unfinished = not R.IsCleared(run) or nil
-	if not run.unfinished or #run.kills > 0 or run.wipes > 0 or R.Elapsed(run) >= MIN_LENGTH then store(run) end
+	run.backAt = nil
+	local kept = not run.unfinished or #run.kills > 0 or run.wipes > 0 or R.Elapsed(run) >= MIN_LENGTH
+	if kept then store(run) end
 	forget()
+	return kept
 end
 
 -- Ends the run by hand, also halfway: the results open whatever is still alive.
@@ -694,6 +665,27 @@ local function endRun()
 	end
 end
 
+-- From one wing into another: the run so far is over, and the next has the same boss list.
+newWing = function (run, wing)
+	local from = run.backAt or time()
+	R.FinishLoot()
+	undoResume(run)
+	local new = createRun(run.key, run.name, run.kind, run.difficulty)
+	new.started, new.since = from, from
+	for _, field in ipairs({ "instance", "variant", "version", "short", "wings", "wingIds" }) do new[field] = run[field] end
+	for i, boss in ipairs(run.bosses) do
+		new.bosses[i] = { key = boss.key, name = boss.name, wing = boss.wing, rare = boss.rare, entry = boss.entry, final = boss.final,
+			wipes = 0, killedAt = boss.killedAt and -1, confirmed = boss.confirmed }
+	end
+	new.tracked[wing], new.loaded = true, true
+	local kept = R.CloseRun()
+	track(new)
+	indexBosses(new)
+	if kept then R.Print(R.Name(run) .. " saved to your earlier runs.") end
+	R.Notices.Entered(new)
+	R.BossesChanged()
+end
+
 -- The leader ends it for everyone with the addon; anyone else only for themselves.
 function R.EndRun()
 	local run = R.run
@@ -709,19 +701,9 @@ R.On("CHAT_MSG_ADDON", function (prefix, message, _, sender)
 	if prefix ~= PREFIX or sender == UnitName("player") then return end
 	local run = R.run
 	if not run then return end
-	if message == "Q:" .. run.key then
-		if run.picked and R.IsLeading() then
-			SendAddonMessage(PREFIX, "W:" .. run.key .. ":" .. wingList(run), "WHISPER", sender)
-		end
-	elseif not UnitIsPartyLeader(sender) then
-		return
-	elseif message == "E:" .. run.key then
-		if not run.since then return end
+	if message == "E:" .. run.key and run.since and UnitIsPartyLeader(sender) then
 		R.Print(sender .. " ended the run.")
 		endRun()
-	else
-		local start = "W:" .. run.key .. ":"
-		if message:sub(1, #start) == start then setWings(run, message:sub(#start + 1)) end
 	end
 end)
 
@@ -764,12 +746,13 @@ local function whereAmI()
 	if isGhost() then return end
 	local leaving = run.since ~= nil
 	if leaving then
+		run.backAt = nil
 		R.FinishLoot()
 		pause(run)
 		run.left = true
 		stopTracking()
 	end
-	if run.completedAt and not R.MoreWings(run) then
+	if run.completedAt then
 		R.CloseRun()
 	else
 		-- Which of its kills the server has too: that's how a new copy is told from this one on coming back.

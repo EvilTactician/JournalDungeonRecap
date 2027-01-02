@@ -89,11 +89,19 @@ end
 -- The game says "Hellfire Citadel: The Shattered Halls", the Journal "The Shattered Halls"; but
 -- "Ahn'kahet: The Old Kingdom" is one name to both.
 function R.ShortName(name, inst)
+	-- Lower and Upper Blackrock Spire are one map.
+	if inst.map == 229 then return inst.name end
 	return name:find(": ", 1, true) and inst.name ~= "" and not inst.name:find(": ", 1, true) and inst.name or nil
 end
 
+-- " - East" in a dungeon with wings. Runs from before 1.0.10 can have several wings, and no name for them.
+function R.WingName(run)
+	local wing = run.wings and next(run.tracked)
+	return wing and not next(run.tracked, wing) and run.wings[wing] and (" - " .. run.wings[wing]) or ""
+end
+
 function R.Name(run)
-	return run.short or run.name
+	return (run.short or run.name) .. R.WingName(run)
 end
 
 function R.FullName(run)
